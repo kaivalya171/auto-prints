@@ -1,132 +1,144 @@
 -- ====================================================================
--- Auto Prints — Commercial Production PostgreSQL Schema (Supabase/Neon)
+-- Auto Prints — Complete Production Supabase Schema & Storage Setup
+-- Paste and Run ONCE inside Supabase SQL Editor
 -- ====================================================================
 
--- Enable UUID extension
-CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
-
--- 1. SHOPS TABLE
 CREATE TABLE IF NOT EXISTS shops (
-    id VARCHAR(64) PRIMARY KEY DEFAULT ('shop_' || substr(md5(random()::text), 1, 8)),
-    slug VARCHAR(64) UNIQUE NOT NULL,
-    name VARCHAR(255) NOT NULL,
-    owner_name VARCHAR(255) NOT NULL DEFAULT 'Shopkeeper',
-    phone VARCHAR(32) NOT NULL DEFAULT '+91 99999 00000',
-    location VARCHAR(255) NOT NULL,
-    pricing_bw NUMERIC(6,2) NOT NULL DEFAULT 2.00,
-    pricing_color NUMERIC(6,2) NOT NULL DEFAULT 10.00,
-    pricing_duplex NUMERIC(6,2) NOT NULL DEFAULT 0.00,
-    upi_id VARCHAR(128) NOT NULL,
-    login_id VARCHAR(64) UNIQUE,
-    password_hash TEXT,
-    qr_code_id VARCHAR(64) UNIQUE,
-    subscription_status VARCHAR(24) NOT NULL DEFAULT 'active' CHECK (subscription_status IN ('active', 'suspended')),
-    plan_tier VARCHAR(24) NOT NULL DEFAULT 'basic' CHECK (plan_tier IN ('basic', 'pro_soundbox')),
-    soundbox_enabled BOOLEAN NOT NULL DEFAULT false,
-    bound_device_id VARCHAR(128),
-    bound_device_name VARCHAR(128),
-    device_token_hash TEXT,
-    is_open BOOLEAN NOT NULL DEFAULT true,
-    auto_print_enabled BOOLEAN NOT NULL DEFAULT true,
-    active_printer_id VARCHAR(64),
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+  id TEXT PRIMARY KEY,
+  slug TEXT UNIQUE NOT NULL,
+  name TEXT NOT NULL,
+  owner_name TEXT NOT NULL DEFAULT 'Shopkeeper',
+  phone TEXT NOT NULL DEFAULT '',
+  location TEXT NOT NULL DEFAULT '',
+  pricing JSONB NOT NULL DEFAULT '{"bwPerPage":2,"colorPerPage":10,"duplexExtra":0}'::jsonb,
+  upi_id TEXT NOT NULL DEFAULT '',
+  upi_gateway JSONB NOT NULL DEFAULT '{"provider":"direct_upi"}'::jsonb,
+  is_open BOOLEAN NOT NULL DEFAULT true,
+  notice_message TEXT NOT NULL DEFAULT '',
+  auto_print_enabled BOOLEAN NOT NULL DEFAULT true,
+  printer_name TEXT NOT NULL DEFAULT 'Default Printer',
+  printers JSONB NOT NULL DEFAULT '[]'::jsonb,
+  active_printer_id TEXT NOT NULL DEFAULT '',
+  bulk_discount_threshold INTEGER NOT NULL DEFAULT 0,
+  bulk_discount_percent INTEGER NOT NULL DEFAULT 0,
+  login_id TEXT UNIQUE,
+  password_hash TEXT,
+  qr_code_id TEXT UNIQUE,
+  subscription_status TEXT NOT NULL DEFAULT 'active' CHECK (subscription_status IN ('active', 'suspended')),
+  plan_tier TEXT NOT NULL DEFAULT 'basic' CHECK (plan_tier IN ('basic', 'pro_soundbox')),
+  soundbox_enabled BOOLEAN NOT NULL DEFAULT false,
+  bound_device_id TEXT,
+  bound_device_name TEXT,
+  device_token_hash TEXT,
+  last_login_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX IF NOT EXISTS idx_shops_slug ON shops(slug);
+CREATE INDEX IF NOT EXISTS idx_shops_qr_code_id ON shops(qr_code_id);
+CREATE INDEX IF NOT EXISTS idx_shops_login_id ON shops(login_id);
+CREATE INDEX IF NOT EXISTS idx_shops_device_token ON shops(device_token_hash);
 
--- 2. PRINTERS FLEET TABLE
-CREATE TABLE IF NOT EXISTS printers (
-    id VARCHAR(64) PRIMARY KEY,
-    shop_id VARCHAR(64) NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
-    name VARCHAR(255) NOT NULL,
-    model VARCHAR(255) NOT NULL,
-    type VARCHAR(32) NOT NULL CHECK (type IN ('laser_bw', 'inkjet_color', 'heavy_duplex')),
-    is_online BOOLEAN NOT NULL DEFAULT true,
-    paper_tray_percent INT NOT NULL DEFAULT 100 CHECK (paper_tray_percent BETWEEN 0 AND 100),
-    toner_percent INT NOT NULL DEFAULT 100 CHECK (toner_percent BETWEEN 0 AND 100),
-    color_ink_percent INT DEFAULT 100 CHECK (color_ink_percent BETWEEN 0 AND 100),
-    speed_ppm INT NOT NULL DEFAULT 25,
-    status VARCHAR(32) NOT NULL DEFAULT 'ready' CHECK (status IN ('ready', 'low_supplies', 'out_of_toner', 'paper_jam', 'offline')),
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE INDEX IF NOT EXISTS idx_printers_shop ON printers(shop_id);
-
--- 3. PRINT JOBS TABLE
 CREATE TABLE IF NOT EXISTS print_jobs (
-    id VARCHAR(64) PRIMARY KEY,
-    ticket_number VARCHAR(16) NOT NULL,
-    shop_id VARCHAR(64) NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
-    file_name VARCHAR(255) NOT NULL,
-    file_url TEXT NOT NULL,
-    file_size BIGINT NOT NULL,
-    page_count INT NOT NULL DEFAULT 1,
-    copies INT NOT NULL DEFAULT 1,
-    color_mode VARCHAR(16) NOT NULL DEFAULT 'bw' CHECK (color_mode IN ('bw', 'color')),
-    sides VARCHAR(16) NOT NULL DEFAULT 'single' CHECK (sides IN ('single', 'double')),
-    paper_size VARCHAR(16) NOT NULL DEFAULT 'A4' CHECK (paper_size IN ('A4', 'A3', 'Legal')),
-    page_range VARCHAR(64) NOT NULL DEFAULT 'all',
-    total_price NUMERIC(8,2) NOT NULL DEFAULT 0.00,
-    discount_amount NUMERIC(8,2) NOT NULL DEFAULT 0.00,
-    status VARCHAR(32) NOT NULL DEFAULT 'uploaded' CHECK (status IN ('uploaded', 'under_review', 'paid', 'printing', 'completed', 'failed', 'paused', 'refunded', 'expired')),
-    payment_method VARCHAR(64) DEFAULT 'UPI',
-    gateway_order_no VARCHAR(128),
-    gateway_provider VARCHAR(32) DEFAULT 'direct_upi',
-    utr VARCHAR(32),
-    assigned_printer_name VARCHAR(255),
-    rerouted_to_printer VARCHAR(255),
-    checkpoint_page INT,
-    refund_reason TEXT,
-    progress_percent INT DEFAULT 0,
-    customer_phone VARCHAR(32),
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    printed_at TIMESTAMP WITH TIME ZONE,
-    purged_at TIMESTAMP WITH TIME ZONE
+  id TEXT PRIMARY KEY,
+  ticket_number TEXT NOT NULL,
+  shop_id TEXT NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+  file_name TEXT NOT NULL,
+  file_url TEXT NOT NULL,
+  file_size BIGINT NOT NULL DEFAULT 0,
+  page_count INTEGER NOT NULL DEFAULT 1,
+  copies INTEGER NOT NULL DEFAULT 1,
+  color_mode TEXT NOT NULL DEFAULT 'bw',
+  sides TEXT NOT NULL DEFAULT 'double',
+  page_range TEXT NOT NULL DEFAULT 'all',
+  paper_size TEXT NOT NULL DEFAULT 'A4',
+  total_price NUMERIC(10,2) NOT NULL DEFAULT 0,
+  discount_amount NUMERIC(10,2) DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'uploaded',
+  payment_id TEXT,
+  payment_method TEXT,
+  gateway_order_no TEXT,
+  gateway_provider TEXT,
+  utr TEXT,
+  utr_attempts INTEGER DEFAULT 0,
+  utr_submitted_at TIMESTAMPTZ,
+  payment_expires_at TIMESTAMPTZ,
+  last_gateway_checked_at TIMESTAMPTZ,
+  assigned_printer_name TEXT,
+  progress_percent INTEGER DEFAULT 0,
+  error_message TEXT,
+  customer_phone TEXT,
+  checkpoint_page INTEGER,
+  rerouted_to_printer TEXT,
+  refund_reason TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  printed_at TIMESTAMPTZ,
+  purged_at TIMESTAMPTZ
 );
 
-CREATE INDEX IF NOT EXISTS idx_jobs_shop ON print_jobs(shop_id);
-CREATE INDEX IF NOT EXISTS idx_jobs_status ON print_jobs(status);
-CREATE INDEX IF NOT EXISTS idx_jobs_ticket ON print_jobs(ticket_number);
-CREATE INDEX IF NOT EXISTS idx_jobs_created ON print_jobs(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_jobs_shop_created ON print_jobs(shop_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_jobs_gateway_order ON print_jobs(gateway_order_no);
 
--- 4. AGENT TELEMETRY TABLE
-CREATE TABLE IF NOT EXISTS agent_telemetry (
-    id SERIAL PRIMARY KEY,
-    shop_id VARCHAR(64) NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
-    online BOOLEAN NOT NULL DEFAULT true,
-    printer_name VARCHAR(255),
-    paper_tray_percent INT,
-    toner_percent INT,
-    color_ink_percent INT,
-    spool_speed_ppm INT,
-    last_ping TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+CREATE TABLE IF NOT EXISTS qr_sessions (
+  token TEXT PRIMARY KEY,
+  shop_id TEXT NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+  qr_code_id TEXT NOT NULL,
+  bound_cookie_hash TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  expires_at TIMESTAMPTZ NOT NULL
 );
 
-CREATE INDEX IF NOT EXISTS idx_telemetry_shop ON agent_telemetry(shop_id);
+CREATE INDEX IF NOT EXISTS idx_qr_sessions_shop ON qr_sessions(shop_id);
 
--- Initial Seed for Sharma Xerox
-INSERT INTO shops (id, slug, name, owner_name, phone, location, pricing_bw, pricing_color, pricing_duplex, upi_id, is_open, auto_print_enabled, active_printer_id)
-VALUES (
-    'shop_1',
-    'sharma-xerox',
-    'Sharma Xerox & Prints',
-    'Amit Sharma',
-    '+91 98765 43210',
-    'Gate 2, VNIT Campus, Nagpur',
-    2.00,
-    10.00,
-    0.00,
-    'sharma.xerox@okaxis',
-    true,
-    true,
-    'prn_canon_2525'
-) ON CONFLICT (slug) DO NOTHING;
+CREATE TABLE IF NOT EXISTS agent_status (
+  shop_id TEXT PRIMARY KEY REFERENCES shops(id) ON DELETE CASCADE,
+  online BOOLEAN NOT NULL DEFAULT true,
+  last_ping TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  printer_name TEXT NOT NULL DEFAULT 'Default Printer',
+  paper_tray_percent INTEGER NOT NULL DEFAULT 100,
+  toner_percent INTEGER NOT NULL DEFAULT 100,
+  color_ink_percent INTEGER DEFAULT 100,
+  spool_speed_ppm INTEGER NOT NULL DEFAULT 25,
+  hardware_status TEXT
+);
 
-INSERT INTO printers (id, shop_id, name, model, type, is_online, paper_tray_percent, toner_percent, color_ink_percent, speed_ppm, status)
-VALUES
-    ('prn_canon_2525', 'shop_1', 'Canon imageRUNNER 2525', 'Canon iR 2525', 'laser_bw', true, 88, 62, 100, 25, 'ready'),
-    ('prn_epson_l8050', 'shop_1', 'Epson EcoTank L8050', 'Epson L8050', 'inkjet_color', true, 95, 100, 84, 12, 'ready'),
-    ('prn_hp_4104', 'shop_1', 'HP LaserJet Pro MFP 4104', 'HP MFP 4104fdw', 'heavy_duplex', true, 70, 91, 100, 40, 'ready')
+CREATE TABLE IF NOT EXISTS processed_webhook_events (
+  event_id TEXT PRIMARY KEY,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS app_counters (
+  name TEXT PRIMARY KEY,
+  value BIGINT NOT NULL DEFAULT 0
+);
+
+INSERT INTO app_counters (name, value) VALUES ('ticket_sequence', 0)
+ON CONFLICT (name) DO NOTHING;
+
+CREATE OR REPLACE FUNCTION next_ticket_sequence()
+RETURNS BIGINT
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+DECLARE
+  next_val BIGINT;
+BEGIN
+  UPDATE app_counters
+  SET value = value + 1
+  WHERE name = 'ticket_sequence'
+  RETURNING value INTO next_val;
+
+  IF next_val IS NULL THEN
+    INSERT INTO app_counters (name, value) VALUES ('ticket_sequence', 1)
+    ON CONFLICT (name) DO UPDATE SET value = app_counters.value + 1
+    RETURNING value INTO next_val;
+  END IF;
+
+  RETURN next_val;
+END;
+$$;
+
+-- Create Private Supabase Storage Bucket for Customer Print Files (Zero-Retention Auto-Purge)
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('print-uploads', 'print-uploads', false)
 ON CONFLICT (id) DO NOTHING;

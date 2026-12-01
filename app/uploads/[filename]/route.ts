@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
-import { getUploadsDir } from '@/lib/storage';
+import { getSupabaseEnv, getUploadsDir, getSupabaseSignedDownloadUrl } from '@/lib/storage';
 
 const UPLOADS_DIR = getUploadsDir();
 
@@ -14,9 +14,8 @@ function getContentType(fileName: string): string {
 }
 
 /**
- * Dynamic file server for uploaded print documents.
- * Next.js production (`next start`) does not serve files added to `public/` after build time,
- * so this route streams temporary files from `public/uploads/` reliably until auto-purged.
+ * Serves uploaded print documents from Supabase Storage (in Vercel/production)
+ * or local disk (in development) until zero-retention auto-purge deletes them.
  */
 export async function GET(
   _req: NextRequest,
@@ -29,6 +28,33 @@ export async function GET(
       return NextResponse.json({ error: 'Invalid filename' }, { status: 400 });
     }
 
+    // Check static sample files first
+    if (safeName.startsWith('sample-')) {
+      const staticDir = path.resolve(path.join(process.cwd(), 'public', 'uploads'));
+      const staticCandidate = path.resolve(path.join(staticDir, safeName));
+      if (staticCandidate.startsWith(staticDir + path.sep) && fs.existsSync(/*turbopackIgnore: true*/ staticCandidate)) {
+        const buffer = fs.readFileSync(/*turbopackIgnore: true*/ staticCandidate);
+        return new NextResponse(buffer, {
+          status: 200,
+          headers: {
+            'Content-Type': getContentType(safeName),
+            'Content-Length': String(buffer.length),
+            'Cache-Control': 'no-store',
+          },
+        });
+      }
+    }
+
+    // In Supabase mode, redirect to short-lived signed download URL (bypasses Vercel response limits)
+    const supa = getSupabaseEnv();
+    if (supa.enabled) {
+      const signedDownloadUrl = await getSupabaseSignedDownloadUrl(safeName, 180);
+      if (signedDownloadUrl) {
+        return NextResponse.redirect(signedDownloadUrl, 302);
+      }
+      return NextResponse.json({ error: 'File not found or already purged' }, { status: 404 });
+    }
+
     const fullPath = path.join(UPLOADS_DIR, safeName);
     const resolvedDir = path.resolve(UPLOADS_DIR);
     let resolvedFile = path.resolve(fullPath);
@@ -37,7 +63,6 @@ export async function GET(
     }
 
     if (!fs.existsSync(/*turbopackIgnore: true*/ resolvedFile)) {
-      // Fallback to static sample files packaged in public/uploads
       const staticDir = path.resolve(path.join(process.cwd(), 'public', 'uploads'));
       const staticCandidate = path.resolve(path.join(staticDir, safeName));
       if (staticCandidate.startsWith(staticDir + path.sep) && fs.existsSync(/*turbopackIgnore: true*/ staticCandidate)) {

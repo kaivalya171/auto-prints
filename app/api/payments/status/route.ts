@@ -12,12 +12,12 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'jobId is required' }, { status: 400 });
     }
 
-    const job = db.getJob(jobId);
+    const job = await db.getJob(jobId);
     if (!job) {
       return NextResponse.json({ error: 'Job not found' }, { status: 404 });
     }
 
-    const shop = db.getShopById(job.shopId);
+    const shop = await db.getShopById(job.shopId);
     if (!shop) {
       return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
     }
@@ -27,21 +27,21 @@ export async function GET(req: NextRequest) {
     let currentJob = job;
     if (checkResult.status === 'paid' && job.status !== 'paid' && job.status !== 'printing' && job.status !== 'completed') {
       currentJob =
-        db.updateJob(job.id, {
+        (await db.updateJob(job.id, {
           status: 'paid',
           utr: checkResult.utr || job.utr,
           paymentId: checkResult.txnId || job.paymentId || `pay_${Date.now()}`,
           paymentMethod: checkResult.paymentMethod || 'UPI Gateway Verified',
           lastGatewayCheckedAt: new Date().toISOString(),
-        }) || job;
+        })) || job;
     } else if (checkResult.status === 'expired' && (job.status === 'uploaded' || job.status === 'under_review')) {
       currentJob =
-        db.updateJob(job.id, {
+        (await db.updateJob(job.id, {
           status: 'expired',
           lastGatewayCheckedAt: new Date().toISOString(),
-        }) || job;
+        })) || job;
     } else {
-      db.updateJob(job.id, {
+      await db.updateJob(job.id, {
         lastGatewayCheckedAt: new Date().toISOString(),
       });
     }

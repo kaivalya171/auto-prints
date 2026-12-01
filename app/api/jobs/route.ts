@@ -9,7 +9,7 @@ export async function GET(req: NextRequest) {
     const shopSlug = searchParams.get('shopSlug');
 
     if (!shopId && shopSlug) {
-      const shop = db.getShopBySlug(shopSlug);
+      const shop = await db.getShopBySlug(shopSlug);
       if (shop) {
         shopId = shop.id;
       } else {
@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const jobs = db.listJobs(shopId);
+    const jobs = await db.listJobs(shopId);
     return NextResponse.json({ success: true, jobs });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Internal Server Error';
@@ -46,7 +46,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'shopSlug is required' }, { status: 400 });
     }
 
-    const shop = db.getShopBySlug(shopSlug);
+    const shop = await db.getShopBySlug(shopSlug);
     if (!shop) {
       return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
     }
@@ -57,7 +57,7 @@ export async function POST(req: NextRequest) {
 
     const qrToken = req.headers.get('x-qr-token');
     if (qrToken) {
-      const qrSession = db.getQrSession(qrToken);
+      const qrSession = await db.getQrSession(qrToken);
       if (!qrSession || qrSession.shopId !== shop.id) {
         return NextResponse.json({ error: 'Invalid or expired QR session token' }, { status: 403 });
       }
@@ -81,7 +81,7 @@ export async function POST(req: NextRequest) {
       shop.bulkDiscountPercent || 0
     );
 
-    const newJob = db.createJob({
+    const newJob = await db.createJob({
       shopId: shop.id,
       fileName,
       fileUrl,
@@ -117,11 +117,11 @@ export async function DELETE(req: NextRequest) {
     if (!shopSlug) {
       return NextResponse.json({ error: 'shopSlug is required' }, { status: 400 });
     }
-    const shop = db.getShopBySlug(shopSlug);
+    const shop = await db.getShopBySlug(shopSlug);
     if (!shop) {
       return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
     }
-    const cleared = db.clearCompletedJobs(shop.id);
+    const cleared = await db.clearCompletedJobs(shop.id);
     return NextResponse.json({ success: true, clearedCount: cleared });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Internal Server Error';

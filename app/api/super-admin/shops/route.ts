@@ -38,8 +38,8 @@ export async function GET(req: NextRequest) {
   }
 
   const origin = getBaseOrigin(req);
-  const shops = db.listShops();
-  const allJobs = db.listJobs();
+  const shops = await db.listShops();
+  const allJobs = await db.listJobs();
 
   const enriched = await Promise.all(
     shops.map(async (shop) => {
@@ -53,7 +53,7 @@ export async function GET(req: NextRequest) {
 
       return {
         ...sanitizeShopForAdmin(shop),
-        isOnline: db.isAgentOnline(shop.id),
+        isOnline: await db.isAgentOnline(shop.id),
         totalJobs: shopJobs.length,
         revenue,
         qrScanUrl,
@@ -87,13 +87,13 @@ export async function POST(req: NextRequest) {
 
     // Ensure unique slug
     let slug = slugifyName(body.slug || name);
-    if (db.getShopBySlug(slug)) {
+    if (await db.getShopBySlug(slug)) {
       slug = `${slug}-${crypto.randomInt(100, 999)}`;
     }
 
     // Ensure unique Login ID
     let loginId = String(body.loginId || '').trim().toUpperCase() || generateLoginId(name);
-    while (db.getShopByLoginId(loginId)) {
+    while (await db.getShopByLoginId(loginId)) {
       loginId = generateLoginId(name);
     }
 
@@ -106,7 +106,7 @@ export async function POST(req: NextRequest) {
       ? `sbx_${crypto.randomBytes(12).toString('hex')}`
       : '';
 
-    const shop = db.upsertShop({
+    const shop = await db.upsertShop({
       slug,
       name,
       ownerName: String(body.ownerName || 'Shopkeeper').trim(),
@@ -168,7 +168,7 @@ export async function PATCH(req: NextRequest) {
   try {
     const body = await req.json();
     const { slug, shopId, action } = body;
-    const shop = slug ? db.getShopBySlug(slug) : shopId ? db.getShopById(shopId) : null;
+    const shop = slug ? await db.getShopBySlug(slug) : shopId ? await db.getShopById(shopId) : null;
     if (!shop) {
       return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
     }
@@ -180,9 +180,9 @@ export async function PATCH(req: NextRequest) {
 
     if (action === 'toggle_subscription') {
       const nextStatus = shop.subscriptionStatus === 'suspended' ? 'active' : 'suspended';
-      const updated = db.updateShop(shop.slug, { subscriptionStatus: nextStatus });
+      const updated = await db.updateShop(shop.slug, { subscriptionStatus: nextStatus });
       if (nextStatus === 'suspended') {
-        db.revokeQrSessionsForShop(shop.id);
+        await db.revokeQrSessionsForShop(shop.id);
       }
       return NextResponse.json({ success: true, shop: updated ? sanitizeShopForAdmin(updated) : null });
     }
@@ -191,7 +191,7 @@ export async function PATCH(req: NextRequest) {
       const nextEnabled = !shop.soundboxEnabled;
       const nextPlan: PlanTier = nextEnabled ? 'pro_soundbox' : 'basic';
       const currentGw = shop.upiGateway || { provider: 'direct_upi' };
-      const updated = db.updateShop(shop.slug, {
+      const updated = await db.updateShop(shop.slug, {
         soundboxEnabled: nextEnabled,
         planTier: nextPlan,
         upiGateway: nextEnabled
@@ -210,7 +210,7 @@ export async function PATCH(req: NextRequest) {
     }
 
     if (action === 'reset_device') {
-      const updated = db.updateShop(shop.slug, {
+      const updated = await db.updateShop(shop.slug, {
         boundDeviceId: null,
         boundDeviceName: null,
         deviceTokenHash: null,
@@ -220,8 +220,8 @@ export async function PATCH(req: NextRequest) {
 
     if (action === 'rotate_qr') {
       const nextQrId = generateQrCodeId();
-      db.revokeQrSessionsForShop(shop.id);
-      const updated = db.updateShop(shop.slug, { qrCodeId: nextQrId });
+      await db.revokeQrSessionsForShop(shop.id);
+      const updated = await db.updateShop(shop.slug, { qrCodeId: nextQrId });
       newQrScanUrl = `${origin}/go/${nextQrId}`;
       newQrDataUrl = await QRCode.toDataURL(newQrScanUrl, { width: 400, margin: 1 });
       return NextResponse.json({
@@ -234,7 +234,7 @@ export async function PATCH(req: NextRequest) {
 
     if (action === 'reset_password') {
       newPassword = String(body.newPassword || '').trim() || generatePlainPassword();
-      const updated = db.updateShop(shop.slug, { passwordHash: hashPassword(newPassword) });
+      const updated = await db.updateShop(shop.slug, { passwordHash: hashPassword(newPassword) });
       return NextResponse.json({
         success: true,
         shop: updated ? sanitizeShopForAdmin(updated) : null,
@@ -251,7 +251,7 @@ export async function PATCH(req: NextRequest) {
     if (body.pricing) updates.pricing = body.pricing;
     if (body.isOpen !== undefined) updates.isOpen = Boolean(body.isOpen);
 
-    const updated = db.updateShop(shop.slug, updates);
+    const updated = await db.updateShop(shop.slug, updates);
     return NextResponse.json({ success: true, shop: updated ? sanitizeShopForAdmin(updated) : null });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Failed to update shop';
@@ -267,12 +267,12 @@ export async function DELETE(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const slug = searchParams.get('slug');
   const id = searchParams.get('id');
-  const shop = slug ? db.getShopBySlug(slug) : id ? db.getShopById(id) : null;
+  const shop = slug ? await db.getShopBySlug(slug) : id ? await db.getShopById(id) : null;
   if (!shop) {
     return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
   }
 
-  db.revokeQrSessionsForShop(shop.id);
-  db.deleteShop(shop.slug);
+  await db.revokeQrSessionsForShop(shop.id);
+  await db.deleteShop(shop.slug);
   return NextResponse.json({ success: true });
 }

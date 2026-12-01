@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Shop slug is required' }, { status: 400 });
     }
 
-    const shop = db.getShopBySlug(slug);
+    const shop = await db.getShopBySlug(slug);
     if (!shop) {
       return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
     }
@@ -50,7 +50,7 @@ export async function POST(req: NextRequest) {
 
     const now = Date.now();
     // Match oldest unexpired pending job for this shop with exact paise match (FIFO)
-    const shopJobs = db.listJobs(shop.id).sort(
+    const shopJobs = (await db.listJobs(shop.id)).sort(
       (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
     );
 
@@ -69,7 +69,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const updated = db.updateJob(matchedJob.id, {
+    const updated = await db.updateJob(matchedJob.id, {
       status: 'paid',
       utr: parsed.utr || matchedJob.utr,
       paymentId: parsed.utr || `sbx_${Date.now()}`,

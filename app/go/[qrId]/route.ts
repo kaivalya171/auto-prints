@@ -11,7 +11,7 @@ export async function GET(
   { params }: { params: Promise<{ qrId: string }> }
 ) {
   const { qrId } = await params;
-  const shop = db.getShopByQrCodeId(String(qrId || '').trim());
+  const shop = await db.getShopByQrCodeId(String(qrId || '').trim());
 
   if (!shop) {
     return NextResponse.redirect(new URL('/kiosk?error=invalid_qr', req.url));
@@ -21,7 +21,7 @@ export async function GET(
     return NextResponse.redirect(new URL('/kiosk?error=suspended', req.url));
   }
 
-  const session = db.createQrSession(shop.id, shop.qrCodeId || qrId, 25);
+  const session = await db.createQrSession(shop.id, shop.qrCodeId || qrId, 25);
   const target = new URL('/kiosk', req.url);
   target.searchParams.set('shop', shop.id);
   target.searchParams.set('token', session.token);

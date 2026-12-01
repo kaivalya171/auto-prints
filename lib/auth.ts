@@ -106,6 +106,16 @@ export function isSuperAdminRequest(req: NextRequest): boolean {
   return false;
 }
 
+export function verifyDesktopDeviceForShop(req: NextRequest, shop: Shop): boolean {
+  if (isSuperAdminRequest(req)) return true;
+  if (!shop.deviceTokenHash) return true; // Local dev/test shops without Super Admin activation
+  const authHeader = req.headers.get('authorization') || '';
+  const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const token = bearer || req.headers.get('x-device-token') || '';
+  if (!token) return false;
+  return safeEqual(sha256(token), shop.deviceTokenHash);
+}
+
 export function sanitizeShopForPublic(shop: Shop) {
   return {
     id: shop.id,

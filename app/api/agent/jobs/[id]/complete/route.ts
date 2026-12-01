@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { getUploadsDir } from '@/lib/storage';
-import fs from 'fs';
-import path from 'path';
+import { purgeDocument } from '@/lib/storage';
+import { verifyDesktopDeviceForShop } from '@/lib/auth';
 
 export async function POST(
   req: NextRequest,
@@ -13,15 +12,19 @@ export async function POST(
     const body = await req.json().catch(() => ({}));
     const { printerUsed } = body;
 
-    const job = db.getJob(id);
+    const job = await db.getJob(id);
     if (!job) {
       return NextResponse.json({ error: 'Job not found' }, { status: 404 });
     }
 
+    const shop = await db.getShopById(job.shopId);
+    if (shop && !verifyDesktopDeviceForShop(req, shop)) {
+      return NextResponse.json({ error: 'Unauthorized counter device' }, { status: 401 });
+    }
+
     const now = new Date().toISOString();
 
-    // 1. Mark completed in DB & consume physical supplies
-    const updated = db.updateJob(id, {
+    const updated = await db.updateJob(id, {
       status: 'completed',
       progressPercent: 100,
       printedAt: now,
@@ -29,28 +32,15 @@ export async function POST(
       purgedAt: now,
     });
 
-    db.consumeSuppliesForJob(job);
+    await db.consumeSuppliesForJob(job);
 
-    // 2. Perform REAL permanent auto-purge of file on server disk
     if (job.fileUrl && job.fileUrl.startsWith('/uploads/')) {
-      // Do not delete sample-assignment.pdf
-      if (!job.fileUrl.includes('sample-assignment')) {
-        const baseName = path.basename(job.fileUrl);
-        const fullDiskPath = path.join(getUploadsDir(), baseName);
-        if (fs.existsSync(fullDiskPath)) {
-          try {
-            fs.unlinkSync(fullDiskPath);
-            console.log(`[Auto-Purge] Securely wiped file from disk: ${fullDiskPath}`);
-          } catch (e) {
-            console.warn('[Auto-Purge] Failed to unlink file:', e);
-          }
-        }
-      }
+      await purgeDocument(job.fileUrl);
     }
 
     return NextResponse.json({
       success: true,
-      message: 'Job completed and file purged from server disk',
+      message: 'Job completed and file purged from storage',
       job: updated,
     });
   } catch (error: unknown) {

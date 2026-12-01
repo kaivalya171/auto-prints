@@ -24,6 +24,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import Link from 'next/link';
+import { PDFDocument } from 'pdf-lib';
 import { DocumentPreviewModal } from '@/components/DocumentPreviewModal';
 import { ConsumablesStatus } from '@/lib/types';
 
@@ -291,10 +292,88 @@ export function CustomerKioskView({
 
   const handleFileUpload = async (file: File) => {
     setIsUploading(true);
-    const formData = new FormData();
-    formData.append('file', file);
 
     try {
+      const lower = file.name.toLowerCase();
+      const isPdf = lower.endsWith('.pdf') || file.type === 'application/pdf';
+      const isJpg = lower.endsWith('.jpg') || lower.endsWith('.jpeg') || file.type === 'image/jpeg';
+      const isPng = lower.endsWith('.png') || file.type === 'image/png';
+
+      if (!isPdf && !isJpg && !isPng) {
+        alert('Unsupported file format. Please upload a PDF, JPG, or PNG file.');
+        return;
+      }
+      if (file.size > 50 * 1024 * 1024) {
+        alert('File exceeds 50MB limit.');
+        return;
+      }
+
+      let uploadBlob: Blob = file;
+      let uploadName = file.name;
+      let extractedPageCount = 1;
+
+      // Prepare PDF bytes & page count in browser when possible (allows direct 50MB Supabase upload)
+      const presignRes = await fetch('/api/upload/presign', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fileName: isPdf ? file.name : `${file.name.replace(/\.[^.]+$/, '')}_converted.pdf`,
+          fileType: 'application/pdf',
+          fileSize: file.size,
+        }),
+      });
+      const presign = await presignRes.json();
+
+      if (presign.success && presign.mode === 'supabase_direct' && presign.uploadUrl) {
+        const arrayBuf = await file.arrayBuffer();
+        if (isPdf) {
+          try {
+            const doc = await PDFDocument.load(arrayBuf, { ignoreEncryption: true });
+            extractedPageCount = Math.max(1, doc.getPageCount());
+          } catch {
+            extractedPageCount = 1;
+          }
+          uploadBlob = new Blob([arrayBuf], { type: 'application/pdf' });
+        } else {
+          // Convert JPG/PNG to standardized A4 PDF in browser before direct bucket upload
+          const pdfDoc = await PDFDocument.create();
+          const img = isJpg ? await pdfDoc.embedJpg(arrayBuf) : await pdfDoc.embedPng(arrayBuf);
+          const A4_W = 595.28;
+          const A4_H = 841.89;
+          const MARGIN = 36;
+          const page = pdfDoc.addPage([A4_W, A4_H]);
+          const { width, height } = img.scaleToFit(A4_W - MARGIN * 2, A4_H - MARGIN * 2);
+          page.drawImage(img, { x: (A4_W - width) / 2, y: (A4_H - height) / 2, width, height });
+          const pdfBytes = await pdfDoc.save();
+          uploadBlob = new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' });
+          uploadName = `${file.name.replace(/\.[^.]+$/, '')}_converted.pdf`;
+          extractedPageCount = 1;
+        }
+
+        const putRes = await fetch(presign.uploadUrl, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/pdf' },
+          body: uploadBlob,
+        });
+        if (!putRes.ok) {
+          throw new Error(`Direct cloud upload failed (${putRes.status})`);
+        }
+
+        setFileInfo({
+          fileUrl: presign.fileUrl,
+          fileName: uploadName,
+          fileSize: uploadBlob.size,
+          pageCount: extractedPageCount,
+        });
+        setCurrentPreviewPage(1);
+        setStep(2);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+
+      // Local / standard multipart fallback
+      const formData = new FormData();
+      formData.append('file', file);
       const res = await fetch('/api/upload', {
         method: 'POST',
         body: formData,
@@ -302,13 +381,12 @@ export function CustomerKioskView({
       const data = await res.json();
 
       if (data.success) {
-        const info = {
+        setFileInfo({
           fileUrl: data.fileUrl,
           fileName: data.fileName,
           fileSize: data.fileSize,
           pageCount: data.pageCount || 1,
-        };
-        setFileInfo(info);
+        });
         setCurrentPreviewPage(1);
         setStep(2);
         window.scrollTo({ top: 0, behavior: 'smooth' });

@@ -10,13 +10,13 @@ export async function POST(
     const body = await req.json().catch(() => ({}));
     const { action, targetPrinter, checkpointPage, reason } = body;
 
-    const job = db.getJob(id);
+    const job = await db.getJob(id);
     if (!job) {
       return NextResponse.json({ error: 'Job not found' }, { status: 404 });
     }
 
     if (action === 'refund') {
-      const refunded = db.refundJob(id, reason || 'Toner/Supplies Depleted');
+      const refunded = await db.refundJob(id, reason || 'Toner/Supplies Depleted');
       return NextResponse.json({
         success: true,
         message: `Job ${job.ticketNumber} refunded via ${job.paymentMethod || 'UPI'}. Amount: ₹${job.totalPrice}.00`,
@@ -25,7 +25,7 @@ export async function POST(
     }
 
     if (action === 'reroute') {
-      const updated = db.updateJob(id, {
+      const updated = await db.updateJob(id, {
         status: 'printing',
         assignedPrinterName: targetPrinter || 'HP LaserJet Pro MFP 4104 (Duplex Express)',
         reroutedToPrinter: targetPrinter || 'HP LaserJet Pro MFP 4104 (Duplex Express)',
@@ -39,7 +39,7 @@ export async function POST(
     }
 
     if (action === 'resume_checkpoint') {
-      const updated = db.updateJob(id, {
+      const updated = await db.updateJob(id, {
         status: 'printing',
         checkpointPage: checkpointPage || 1,
         progressPercent: Math.round(((checkpointPage || 1) / job.pageCount) * 100),

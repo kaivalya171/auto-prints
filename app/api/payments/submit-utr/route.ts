@@ -18,7 +18,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const job = db.getJob(jobId);
+    const job = await db.getJob(jobId);
     if (!job) {
       return NextResponse.json({ error: 'Job not found' }, { status: 404 });
     }
@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const updated = db.updateJob(job.id, {
+    const updated = await db.updateJob(job.id, {
       status: 'under_review',
       utr: cleanUtr,
       utrAttempts: attempts + 1,

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { verifyDesktopDeviceForShop } from '@/lib/auth';
 
 export async function POST(req: NextRequest) {
   try {
@@ -15,13 +16,18 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'jobId is required' }, { status: 400 });
     }
 
-    const job = db.getJob(jobId);
+    const job = await db.getJob(jobId);
     if (!job) {
       return NextResponse.json({ error: 'Job not found' }, { status: 404 });
     }
 
+    const shop = await db.getShopById(job.shopId);
+    if (shop && !verifyDesktopDeviceForShop(req, shop)) {
+      return NextResponse.json({ error: 'Unauthorized counter device' }, { status: 401 });
+    }
+
     if (action === 'reject') {
-      const rejected = db.updateJob(jobId, {
+      const rejected = await db.updateJob(jobId, {
         status: 'uploaded',
         errorMessage: 'UTR payment could not be confirmed at counter. Please verify and submit again.',
       });
@@ -32,9 +38,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const shop = db.getShopById(job.shopId);
-
-    const updated = db.updateJob(jobId, {
+    const updated = await db.updateJob(jobId, {
       status: 'paid',
       utr: utr || job.utr,
       paymentId,
@@ -42,7 +46,7 @@ export async function POST(req: NextRequest) {
       errorMessage: undefined,
     });
 
-    const hasLiveAgent = shop ? db.isAgentOnline(shop.id) : false;
+    const hasLiveAgent = shop ? await db.isAgentOnline(shop.id) : false;
 
     return NextResponse.json({
       success: true,

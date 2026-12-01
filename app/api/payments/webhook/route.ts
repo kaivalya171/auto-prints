@@ -28,14 +28,14 @@ export async function POST(req: NextRequest) {
     const eventId = String(payload.event_id || headerEventId || '');
 
     const job =
-      (orderNo ? db.getJobByGatewayOrderNo(orderNo) : null) ||
-      (clientOrderId ? db.getJob(clientOrderId) : null);
+      (orderNo ? await db.getJobByGatewayOrderNo(orderNo) : null) ||
+      (clientOrderId ? await db.getJob(clientOrderId) : null);
 
     if (!job) {
       return NextResponse.json({ error: 'Order not found' }, { status: 404 });
     }
 
-    const shop = db.getShopById(job.shopId);
+    const shop = await db.getShopById(job.shopId);
     const webhookSecret = shop?.upiGateway?.webhookSecret || process.env.UPI_GATEWAY_WEBHOOK_SECRET || '';
 
     if (webhookSecret) {
@@ -47,17 +47,17 @@ export async function POST(req: NextRequest) {
 
     // Deduplicate webhook delivery by event_id
     if (eventId) {
-      if (db.hasWebhookEvent(eventId)) {
+      if (await db.hasWebhookEvent(eventId)) {
         return NextResponse.json({ status: 'ok', duplicate: true });
       }
-      db.recordWebhookEvent(eventId);
+      await db.recordWebhookEvent(eventId);
     }
 
     if (eventType === 'order.paid') {
       if (job.status !== 'completed' && job.status !== 'printing') {
         const utr = String(dataObj.utr || payload.utr || '');
         const txnId = String(dataObj.txn_id || orderNo || `pay_${Date.now()}`);
-        db.updateJob(job.id, {
+        await db.updateJob(job.id, {
           status: 'paid',
           utr: utr || job.utr,
           paymentId: txnId,
@@ -67,7 +67,7 @@ export async function POST(req: NextRequest) {
     } else if (eventType === 'order.under_review') {
       if (job.status === 'uploaded') {
         const utr = String(dataObj.utr || payload.utr || '');
-        db.updateJob(job.id, {
+        await db.updateJob(job.id, {
           status: 'under_review',
           utr: utr || job.utr,
           utrSubmittedAt: new Date().toISOString(),
@@ -75,7 +75,7 @@ export async function POST(req: NextRequest) {
       }
     } else if (eventType === 'order.expired') {
       if (job.status === 'uploaded' || job.status === 'under_review') {
-        db.updateJob(job.id, { status: 'expired' });
+        await db.updateJob(job.id, { status: 'expired' });
       }
     }
 

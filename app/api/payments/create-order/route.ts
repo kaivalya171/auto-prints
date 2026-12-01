@@ -10,12 +10,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'jobId is required' }, { status: 400 });
     }
 
-    const job = db.getJob(jobId);
+    const job = await db.getJob(jobId);
     if (!job) {
       return NextResponse.json({ error: 'Job not found' }, { status: 404 });
     }
 
-    const shop = db.getShopById(job.shopId);
+    const shop = await db.getShopById(job.shopId);
     if (!shop) {
       return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
     }
@@ -40,16 +40,16 @@ export async function POST(req: NextRequest) {
     // Apply collision-free unique paise offset (e.g. ₹10.01) for Soundbox/Notification Add-On when enabled
     let effectiveJob = job;
     if (gwConfig.provider === 'notification_listener' && gwConfig.enableUniquePaiseOffset !== false) {
-      const shopJobs = db.listJobs(shop.id);
+      const shopJobs = await db.listJobs(shop.id);
       const uniqueAmount = allocateUniquePayableAmount(job.totalPrice, job.id, shopJobs);
       if (uniqueAmount !== job.totalPrice) {
-        effectiveJob = db.updateJob(job.id, { totalPrice: uniqueAmount }) || { ...job, totalPrice: uniqueAmount };
+        effectiveJob = (await db.updateJob(job.id, { totalPrice: uniqueAmount })) || { ...job, totalPrice: uniqueAmount };
       }
     }
 
     const gatewayOrder = await createUpiGatewayOrder(effectiveJob, shop);
 
-    db.updateJob(effectiveJob.id, {
+    await db.updateJob(effectiveJob.id, {
       gatewayOrderNo: gatewayOrder.orderNo,
       gatewayProvider: gatewayOrder.provider,
       paymentExpiresAt: gatewayOrder.expiresAt,

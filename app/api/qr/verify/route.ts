@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const shop = db.getShopById(shopId);
+  const shop = await db.getShopById(shopId);
   if (!shop) {
     return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
   }
@@ -32,7 +32,7 @@ export async function GET(req: NextRequest) {
   const freshCookieRaw = crypto.randomBytes(24).toString('hex');
   const freshCookieHash = sha256(freshCookieRaw);
 
-  const bindResult = db.bindQrSessionCookie(token, shop.id, existingCookieHash, freshCookieHash);
+  const bindResult = await db.bindQrSessionCookie(token, shop.id, existingCookieHash, freshCookieHash);
   if (!bindResult.ok) {
     return NextResponse.json(
       { error: bindResult.reason || 'Invalid QR session token' },
@@ -40,7 +40,7 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const consumablesStatus = db.getShopConsumablesStatus(shop.slug);
+  const consumablesStatus = await db.getShopConsumablesStatus(shop.slug);
   const res = NextResponse.json({
     success: true,
     shop: sanitizeShopForPublic(shop),

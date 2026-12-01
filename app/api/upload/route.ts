@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
 import { PDFDocument } from 'pdf-lib';
-import { getUploadsDir } from '@/lib/storage';
+import { getSupabaseEnv, getUploadsDir, saveDocument } from '@/lib/storage';
 
 // A4 dimensions in points (72 DPI standard for PDF units)
 const A4_WIDTH = 595.28;
@@ -105,31 +105,23 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Save to uploads directory (uses /tmp/autoprints/uploads automatically on Vercel)
-    const uploadsDir = getUploadsDir();
-    if (!fs.existsSync(uploadsDir)) {
-      fs.mkdirSync(uploadsDir, { recursive: true });
+    const supa = getSupabaseEnv();
+    if (!supa.enabled) {
+      cleanupOldUploads(getUploadsDir());
     }
 
-    // Trigger background cleanup of files older than 30 mins
-    cleanupOldUploads(uploadsDir);
-
-    const safeBase = finalFileName.replace(/[^a-zA-Z0-9.-]/g, '_');
-    const safeName = `${Date.now()}_${safeBase}`;
-    const filePath = path.join(uploadsDir, safeName);
-    fs.writeFileSync(filePath, buffer);
-
-    const fileUrl = `/uploads/${safeName}`;
+    const saved = await saveDocument(finalFileName, buffer, 'application/pdf');
 
     return NextResponse.json({
       success: true,
-      fileUrl,
+      fileUrl: saved.fileUrl,
       fileName: file.name,
-      storedFileName: safeName,
-      fileSize: buffer.length,
+      storedFileName: path.basename(saved.fileUrl),
+      fileSize: saved.fileSize,
       pageCount,
       isPdf: true,
       isImageConverted: isJpg || isPng,
+      storageProvider: saved.provider,
     });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Failed to upload document';

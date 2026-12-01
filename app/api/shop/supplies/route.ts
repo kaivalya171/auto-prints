@@ -9,13 +9,13 @@ export async function GET(req: NextRequest) {
     if (!slug) {
       return NextResponse.json({ error: 'slug query parameter is required' }, { status: 400 });
     }
-    const shop = db.getShopBySlug(slug);
+    const shop = await db.getShopBySlug(slug);
 
     if (!shop) {
       return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
     }
 
-    const consumablesStatus = db.getShopConsumablesStatus(slug);
+    const consumablesStatus = await db.getShopConsumablesStatus(slug);
 
     return NextResponse.json({
       success: true,
@@ -39,15 +39,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'shop slug is required' }, { status: 400 });
     }
 
-    const shop = db.getShopBySlug(targetSlug);
+    const shop = await db.getShopBySlug(targetSlug);
     if (!shop) {
       return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
     }
 
     if (action === 'pause' || action === 'resume') {
       const isOpen = action === 'resume';
-      const updatedShop = db.updateShop(targetSlug, { isOpen });
-      const consumablesStatus = db.getShopConsumablesStatus(targetSlug);
+      const updatedShop = await db.updateShop(targetSlug, { isOpen });
+      const consumablesStatus = await db.getShopConsumablesStatus(targetSlug);
       eventBus.broadcastSupplies({
         slug: targetSlug,
         consumablesStatus: {
@@ -69,7 +69,7 @@ export async function POST(req: NextRequest) {
     if (action === 'refill_all') {
       if (shop.printers) {
         for (const p of shop.printers) {
-          db.updatePrinterSupplies(targetSlug, p.id, {
+          await db.updatePrinterSupplies(targetSlug, p.id, {
             tonerPercent: 100,
             colorInkPercent: 100,
             paperTrayPercent: 100,
@@ -77,12 +77,12 @@ export async function POST(req: NextRequest) {
           });
         }
       }
-      db.updateShop(targetSlug, { isOpen: true });
+      await db.updateShop(targetSlug, { isOpen: true });
       return NextResponse.json({
         success: true,
         message: 'All printers refilled to 100% capacity',
-        consumablesStatus: db.getShopConsumablesStatus(targetSlug),
-        shop: db.getShopBySlug(targetSlug),
+        consumablesStatus: await db.getShopConsumablesStatus(targetSlug),
+        shop: await db.getShopBySlug(targetSlug),
       });
     }
 
@@ -90,15 +90,15 @@ export async function POST(req: NextRequest) {
       if (shop.printers) {
         for (const p of shop.printers) {
           if (p.type === 'laser_bw' || p.type === 'heavy_duplex') {
-            db.updatePrinterSupplies(targetSlug, p.id, { tonerPercent: 0 });
+            await db.updatePrinterSupplies(targetSlug, p.id, { tonerPercent: 0 });
           }
         }
       }
       return NextResponse.json({
         success: true,
         message: 'All B&W laser printers set to 0% (Toner Depleted)',
-        consumablesStatus: db.getShopConsumablesStatus(targetSlug),
-        shop: db.getShopBySlug(targetSlug),
+        consumablesStatus: await db.getShopConsumablesStatus(targetSlug),
+        shop: await db.getShopBySlug(targetSlug),
       });
     }
 
@@ -127,7 +127,7 @@ export async function POST(req: NextRequest) {
       if (isOnline !== undefined) updates.isOnline = isOnline;
     }
 
-    const updated = db.updatePrinterSupplies(targetSlug, printerId, updates);
+    const updated = await db.updatePrinterSupplies(targetSlug, printerId, updates);
     if (!updated) {
       return NextResponse.json({ error: 'Printer not found' }, { status: 404 });
     }
@@ -135,8 +135,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       success: true,
       printer: updated,
-      consumablesStatus: db.getShopConsumablesStatus(targetSlug),
-      shop: db.getShopBySlug(targetSlug),
+      consumablesStatus: await db.getShopConsumablesStatus(targetSlug),
+      shop: await db.getShopBySlug(targetSlug),
     });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Unknown error';

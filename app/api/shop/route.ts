@@ -11,7 +11,7 @@ export async function GET(req: NextRequest) {
       if (!isSuperAdminRequest(req)) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
       }
-      const shops = db.listShops().map(sanitizeShopForAdmin);
+      const shops = (await db.listShops()).map(sanitizeShopForAdmin);
       return NextResponse.json({ success: true, shops });
     }
 
@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
     if (!slug) {
       return NextResponse.json({ error: 'slug is required' }, { status: 400 });
     }
-    const shop = db.getShopBySlug(slug);
+    const shop = await db.getShopBySlug(slug);
 
     if (!shop) {
       return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
@@ -29,8 +29,8 @@ export async function GET(req: NextRequest) {
     const isAuthedDevice = Boolean(deviceToken && shop.deviceTokenHash === sha256(deviceToken));
     const isAdmin = isSuperAdminRequest(req);
 
-    const agentStatus = db.getAgentStatus(shop.id);
-    const consumablesStatus = db.getShopConsumablesStatus(shop.slug);
+    const agentStatus = await db.getAgentStatus(shop.id);
+    const consumablesStatus = await db.getShopConsumablesStatus(shop.slug);
 
     return NextResponse.json({
       success: true,
@@ -70,7 +70,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Shop name and slug are required' }, { status: 400 });
     }
 
-    const upserted = db.upsertShop({
+    const upserted = await db.upsertShop({
       slug,
       oldSlug,
       name,
@@ -111,7 +111,7 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: 'Shop slug is required' }, { status: 400 });
     }
 
-    const updated = db.updateShop(slug, body);
+    const updated = await db.updateShop(slug, body);
     if (!updated) {
       return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
     }
@@ -133,7 +133,7 @@ export async function DELETE(req: NextRequest) {
     if (!slug) {
       return NextResponse.json({ error: 'slug query parameter is required' }, { status: 400 });
     }
-    const deleted = db.deleteShop(slug);
+    const deleted = await db.deleteShop(slug);
     if (!deleted) {
       return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
     }

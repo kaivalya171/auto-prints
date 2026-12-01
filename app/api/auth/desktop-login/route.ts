@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Missing device token' }, { status: 401 });
   }
 
-  const shop = db.getShopByDeviceTokenHash(sha256(token));
+  const shop = await db.getShopByDeviceTokenHash(sha256(token));
   if (!shop) {
     return NextResponse.json({ error: 'Session revoked or device reset by Super Admin' }, { status: 401 });
   }
@@ -54,7 +54,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Device ID is required for counter binding' }, { status: 400 });
     }
 
-    const shop = db.getShopByLoginId(loginId);
+    const shop = await db.getShopByLoginId(loginId);
     if (!shop || !verifyPassword(password, shop.passwordHash)) {
       return NextResponse.json({ error: 'Invalid Login ID or Password' }, { status: 401 });
     }
@@ -77,7 +77,7 @@ export async function POST(req: NextRequest) {
     }
 
     const deviceToken = generateDeviceToken();
-    const updated = db.updateShop(shop.slug, {
+    const updated = await db.updateShop(shop.slug, {
       boundDeviceId: deviceId,
       boundDeviceName: deviceName,
       deviceTokenHash: sha256(deviceToken),
