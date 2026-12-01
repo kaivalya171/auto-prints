@@ -32,6 +32,13 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
+
+# runtime data & large desktop binaries
+/data/
+/public/downloads/*.zip
+/public/uploads/*
+!/public/uploads/sample-*
 
 # vercel
 .vercel

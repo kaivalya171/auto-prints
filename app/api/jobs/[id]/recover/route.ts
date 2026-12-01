@@ -1,0 +1,59 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { db } from '@/lib/db';
+
+export async function POST(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params;
+    const body = await req.json().catch(() => ({}));
+    const { action, targetPrinter, checkpointPage, reason } = body;
+
+    const job = db.getJob(id);
+    if (!job) {
+      return NextResponse.json({ error: 'Job not found' }, { status: 404 });
+    }
+
+    if (action === 'refund') {
+      const refunded = db.refundJob(id, reason || 'Toner/Supplies Depleted');
+      return NextResponse.json({
+        success: true,
+        message: `Job ${job.ticketNumber} refunded via ${job.paymentMethod || 'UPI'}. Amount: ₹${job.totalPrice}.00`,
+        job: refunded,
+      });
+    }
+
+    if (action === 'reroute') {
+      const updated = db.updateJob(id, {
+        status: 'printing',
+        assignedPrinterName: targetPrinter || 'HP LaserJet Pro MFP 4104 (Duplex Express)',
+        reroutedToPrinter: targetPrinter || 'HP LaserJet Pro MFP 4104 (Duplex Express)',
+        progressPercent: 15,
+      });
+      return NextResponse.json({
+        success: true,
+        message: `Job ${job.ticketNumber} re-routed to ${updated?.assignedPrinterName}`,
+        job: updated,
+      });
+    }
+
+    if (action === 'resume_checkpoint') {
+      const updated = db.updateJob(id, {
+        status: 'printing',
+        checkpointPage: checkpointPage || 1,
+        progressPercent: Math.round(((checkpointPage || 1) / job.pageCount) * 100),
+      });
+      return NextResponse.json({
+        success: true,
+        message: `Job ${job.ticketNumber} resumed from Page ${checkpointPage}`,
+        job: updated,
+      });
+    }
+
+    return NextResponse.json({ error: 'Invalid recovery action' }, { status: 400 });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Internal Server Error';
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}

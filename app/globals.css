@@ -1,26 +1,111 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #F7F5F0;
+  --foreground: #1C1917;
+  --primary-orange: #EA580C;
+  --kiosk-max-width: 100%;
+  --touch-target-min: 44px;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --font-sans: var(--font-plus-jakarta), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+}
+
+/* ======================================================== */
+/* DEDICATED MEDIA QUERIES: PHONE, TABLET & LAPTOP          */
+/* ======================================================== */
+
+/* 1. PHONE (< 640px) */
+@media screen and (max-width: 639.98px) {
+  :root {
+    --kiosk-max-width: 100%;
+    --kiosk-padding: 1rem;
+  }
+
+  /* Mobile phone touch targets and compact wrappers */
+  .device-phone-only {
+    display: block !important;
+  }
+
+  .device-tablet-only,
+  .device-laptop-only {
+    display: none !important;
+  }
+
+  /* Safe tap targets for mobile touchscreens */
+  button:not(.btn-compact),
+  a:not(.link-inline) {
+    touch-action: manipulation;
+  }
+
+  /* Mobile scroll containers */
+  .kiosk-scroll-container {
+    padding-bottom: 7rem;
+  }
+}
+
+/* 2. TABLET (640px to 1023.98px) */
+@media screen and (min-width: 640px) and (max-width: 1023.98px) {
+  :root {
+    --kiosk-max-width: 768px;
+    --kiosk-padding: 1.5rem;
+  }
+
+  .device-phone-only,
+  .device-laptop-only {
+    display: none !important;
+  }
+
+  .device-tablet-only {
+    display: block !important;
+  }
+
+  .kiosk-scroll-container {
+    padding-bottom: 6rem;
+  }
+}
+
+/* 3. LAPTOP & DESKTOP (>= 1024px) */
+@media screen and (min-width: 1024px) {
+  :root {
+    --kiosk-max-width: 1140px;
+    --kiosk-padding: 2rem;
+  }
+
+  .device-phone-only,
+  .device-tablet-only {
+    display: none !important;
+  }
+
+  .device-laptop-only {
+    display: block !important;
+  }
+
+  /* Laptop Workstation: Dual-pane layout where canvas preview is sticky */
+  .workstation-sticky-preview {
+    position: sticky;
+    top: 5rem;
+    max-height: calc(100vh - 6rem);
+    overflow-y: auto;
+  }
+
+  .kiosk-scroll-container {
+    padding-bottom: 2rem;
+  }
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
 }
