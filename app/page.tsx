@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import Link from 'next/link';
 import {
   Printer,
@@ -14,20 +14,7 @@ import {
 } from 'lucide-react';
 
 export default function HomePage() {
-  const [activeShopSlug, setActiveShopSlug] = useState<string | null>(null);
-
-  useEffect(() => {
-    fetch('/api/shop?all=true')
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.shops && data.shops.length > 0) {
-          setActiveShopSlug(data.shops[0].slug);
-        }
-      })
-      .catch(() => {});
-  }, []);
-
-  const kioskHref = activeShopSlug ? `/s/${activeShopSlug}` : '/dashboard';
+  const kioskHref = '/kiosk';
 
   return (
     <div className="min-h-screen bg-[#F7F5F0] text-stone-900 flex flex-col font-sans selection:bg-orange-600 selection:text-white">
@@ -61,20 +48,12 @@ export default function HomePage() {
               <span>Desktop App</span>
             </Link>
             <Link
-              href="/dashboard"
-              className="text-xs font-semibold text-stone-600 hover:text-stone-900 px-2.5 sm:px-3 py-1.5 rounded-lg hover:bg-stone-100 transition"
+              href="/super-admin"
+              className="text-xs font-bold text-white bg-orange-600 hover:bg-orange-700 px-3 sm:px-3.5 py-1.5 rounded-lg shadow-sm transition flex items-center gap-1.5"
             >
-              Counter PC
+              <span>Super Admin</span>
+              <ArrowRight className="w-3.5 h-3.5" />
             </Link>
-            {activeShopSlug && (
-              <Link
-                href={kioskHref}
-                className="text-xs font-bold text-white bg-orange-600 hover:bg-orange-700 px-3 sm:px-3.5 py-1.5 rounded-lg shadow-sm transition flex items-center gap-1.5"
-              >
-                <span>Open Kiosk</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-            )}
           </div>
         </div>
       </nav>
@@ -132,7 +111,7 @@ export default function HomePage() {
               </p>
             </div>
             <div className="mt-5 flex items-center gap-1.5 text-xs font-semibold text-orange-600 group-hover:text-orange-700">
-              <span>{activeShopSlug ? `Open /s/${activeShopSlug}` : 'Setup Shop in App First'}</span>
+              <span>Scan Counter QR at Shop to Unlock</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </div>
           </Link>

@@ -62,6 +62,18 @@ export interface ConsumablesStatus {
   warningMessage?: string;
 }
 
+export type SubscriptionStatus = 'active' | 'suspended';
+export type PlanTier = 'basic' | 'pro_soundbox';
+
+export interface QrSession {
+  token: string;
+  shopId: string;
+  qrCodeId: string;
+  boundCookieHash?: string | null;
+  createdAt: string;
+  expiresAt: string;
+}
+
 export interface Shop {
   id: string;
   slug: string;
@@ -80,6 +92,17 @@ export interface Shop {
   activePrinterId: string;
   bulkDiscountThreshold?: number;
   bulkDiscountPercent?: number;
+  // Super Admin Provisioning, Auth & QR Access Control
+  loginId?: string;
+  passwordHash?: string;
+  qrCodeId?: string;
+  subscriptionStatus?: SubscriptionStatus;
+  planTier?: PlanTier;
+  soundboxEnabled?: boolean;
+  boundDeviceId?: string | null;
+  boundDeviceName?: string | null;
+  deviceTokenHash?: string | null;
+  lastLoginAt?: string;
   createdAt: string;
 }
 

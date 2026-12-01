@@ -15,6 +15,10 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
     }
 
+    if (shop.subscriptionStatus === 'suspended') {
+      return NextResponse.json({ error: 'Shop subscription suspended by Super Admin' }, { status: 403 });
+    }
+
     const allJobs = db.listJobs(shop.id);
     const pendingPaidJobs = allJobs.filter((j) => j.status === 'paid');
 

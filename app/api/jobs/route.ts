@@ -51,6 +51,18 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
     }
 
+    if (shop.subscriptionStatus === 'suspended') {
+      return NextResponse.json({ error: 'This print counter is temporarily suspended' }, { status: 403 });
+    }
+
+    const qrToken = req.headers.get('x-qr-token');
+    if (qrToken) {
+      const qrSession = db.getQrSession(qrToken);
+      if (!qrSession || qrSession.shopId !== shop.id) {
+        return NextResponse.json({ error: 'Invalid or expired QR session token' }, { status: 403 });
+      }
+    }
+
     if (!shop.isOpen) {
       return NextResponse.json({ error: 'Counter is currently paused or closed by shopkeeper' }, { status: 403 });
     }

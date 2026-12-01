@@ -8,7 +8,14 @@ export interface StorageResult {
   provider: 'local' | 'r2' | 's3';
 }
 
-const UPLOAD_DIR = path.join(process.cwd(), 'public', 'uploads');
+export function getUploadsDir(): string {
+  if (process.env.VERCEL === '1' || process.env.AWS_LAMBDA_FUNCTION_NAME) {
+    return path.join('/tmp', 'autoprints', 'uploads');
+  }
+  return path.join(process.cwd(), 'public', 'uploads');
+}
+
+const UPLOAD_DIR = getUploadsDir();
 
 if (!fs.existsSync(UPLOAD_DIR)) {
   fs.mkdirSync(UPLOAD_DIR, { recursive: true });

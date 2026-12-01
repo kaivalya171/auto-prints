@@ -20,6 +20,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
     }
 
+    if (shop.subscriptionStatus === 'suspended') {
+      return NextResponse.json({ error: 'Shop subscription is suspended' }, { status: 403 });
+    }
+
     const gwConfig = resolveGatewayConfig(shop);
     const requiresLocalUpi =
       gwConfig.provider === 'direct_upi' ||

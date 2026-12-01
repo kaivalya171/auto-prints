@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { getUploadsDir } from '@/lib/storage';
 import fs from 'fs';
 import path from 'path';
 
@@ -34,7 +35,8 @@ export async function POST(
     if (job.fileUrl && job.fileUrl.startsWith('/uploads/')) {
       // Do not delete sample-assignment.pdf
       if (!job.fileUrl.includes('sample-assignment')) {
-        const fullDiskPath = path.join(process.cwd(), 'public', job.fileUrl);
+        const baseName = path.basename(job.fileUrl);
+        const fullDiskPath = path.join(getUploadsDir(), baseName);
         if (fs.existsSync(fullDiskPath)) {
           try {
             fs.unlinkSync(fullDiskPath);

@@ -9,6 +9,7 @@ interface ShopData {
   slug: string;
   name: string;
   location: string;
+  qrCodeId?: string;
   pricing: {
     bwPerPage: number;
     colorPerPage: number;
@@ -27,10 +28,14 @@ export default function StandeePrintPage() {
     const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
     const requestedSlug = params?.get('slug') || '';
 
-    fetch('/api/shop?all=true')
+    const endpoint = requestedSlug
+      ? `/api/shop?slug=${encodeURIComponent(requestedSlug)}`
+      : '/api/super-admin/shops';
+
+    fetch(endpoint)
       .then((res) => res.json())
       .then((data) => {
-        const list: ShopData[] = data.shops || [];
+        const list: ShopData[] = data.shops || (data.shop ? [data.shop] : []);
         setShops(list);
         if (list.length > 0) {
           const match = requestedSlug ? list.find((s) => s.slug === requestedSlug) : null;
@@ -44,7 +49,13 @@ export default function StandeePrintPage() {
   const selectedShop = shops.find((s) => s.slug === selectedSlug) || null;
 
   const origin = customHost.trim() || (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000');
-  const targetKioskUrl = selectedShop ? `${origin.replace(/\/+$/, '')}/s/${selectedShop.slug}` : '';
+  const qrParam = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('qr') || '' : '';
+  const effectiveQrId = selectedShop?.qrCodeId || qrParam;
+  const targetKioskUrl = selectedShop
+    ? effectiveQrId
+      ? `${origin.replace(/\/+$/, '')}/go/${effectiveQrId}`
+      : `${origin.replace(/\/+$/, '')}/kiosk`
+    : '';
 
   useEffect(() => {
     if (!targetKioskUrl) return;

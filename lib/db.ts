@@ -1,8 +1,16 @@
 import fs from 'fs';
 import path from 'path';
-import { Shop, PrintJob, PrintAgentStatus, PrinterDevice, ConsumablesStatus } from './types';
+import crypto from 'crypto';
+import { Shop, PrintJob, PrintAgentStatus, PrinterDevice, ConsumablesStatus, QrSession } from './types';
 
-const DATA_FILE = path.join(process.cwd(), 'data', 'store.json');
+function resolveDataFile(): string {
+  if (process.env.VERCEL === '1' || process.env.AWS_LAMBDA_FUNCTION_NAME) {
+    return path.join('/tmp', 'autoprints', 'data', 'store.json');
+  }
+  return path.join(process.cwd(), 'data', 'store.json');
+}
+
+const DATA_FILE = resolveDataFile();
 
 interface DatabaseSchema {
   shops: Record<string, Shop>;
@@ -10,6 +18,7 @@ interface DatabaseSchema {
   ticketSequence: number;
   agentStatus: Record<string, PrintAgentStatus>;
   processedWebhookEvents?: string[];
+  qrSessions?: Record<string, QrSession>;
 }
 
 // In-memory event emitter for SSE streams
@@ -83,6 +92,7 @@ function getDefaultDatabase(): DatabaseSchema {
     ticketSequence: 0,
     agentStatus: {},
     processedWebhookEvents: [],
+    qrSessions: {},
   };
 }
 
@@ -97,6 +107,7 @@ function loadDatabase(): DatabaseSchema {
         ticketSequence: parsed.ticketSequence || 0,
         agentStatus: parsed.agentStatus || {},
         processedWebhookEvents: parsed.processedWebhookEvents || [],
+        qrSessions: parsed.qrSessions || {},
       };
     }
   } catch (err) {
@@ -135,6 +146,116 @@ export const db = {
   getShopById(id: string): Shop | null {
     const data = loadDatabase();
     return Object.values(data.shops).find((s) => s.id === id) || null;
+  },
+
+  getShopByQrCodeId(qrCodeId: string): Shop | null {
+    const data = loadDatabase();
+    return Object.values(data.shops).find((s) => s.qrCodeId === qrCodeId) || null;
+  },
+
+  getShopByLoginId(loginId: string): Shop | null {
+    const data = loadDatabase();
+    const target = loginId.trim().toLowerCase();
+    return Object.values(data.shops).find((s) => (s.loginId || '').toLowerCase() === target) || null;
+  },
+
+  getShopByDeviceTokenHash(tokenHash: string): Shop | null {
+    const data = loadDatabase();
+    return Object.values(data.shops).find((s) => s.deviceTokenHash === tokenHash) || null;
+  },
+
+  createQrSession(shopId: string, qrCodeId: string, ttlMinutes: number = 25): QrSession {
+    const data = loadDatabase();
+    const sessions = data.qrSessions || {};
+    const now = Date.now();
+    // Prune expired sessions
+    for (const [key, sess] of Object.entries(sessions)) {
+      if (new Date(sess.expiresAt).getTime() <= now) {
+        delete sessions[key];
+      }
+    }
+    const token = `qrt_${crypto.randomBytes(20).toString('hex')}`;
+    const session: QrSession = {
+      token,
+      shopId,
+      qrCodeId,
+      boundCookieHash: null,
+      createdAt: new Date(now).toISOString(),
+      expiresAt: new Date(now + ttlMinutes * 60 * 1000).toISOString(),
+    };
+    sessions[token] = session;
+    data.qrSessions = sessions;
+    saveDatabase(data);
+    return session;
+  },
+
+  getQrSession(token: string): QrSession | null {
+    const data = loadDatabase();
+    const session = data.qrSessions?.[token];
+    if (!session) return null;
+    if (new Date(session.expiresAt).getTime() <= Date.now()) {
+      return null;
+    }
+    return session;
+  },
+
+  bindQrSessionCookie(
+    token: string,
+    shopId: string,
+    cookieHash: string | null,
+    newCookieHash: string
+  ): { ok: boolean; reason?: string; session?: QrSession; assignedNewCookie?: boolean } {
+    const data = loadDatabase();
+    const sessions = data.qrSessions || {};
+    const session = sessions[token];
+    if (!session) {
+      return { ok: false, reason: 'Invalid or expired QR session token.' };
+    }
+    if (session.shopId !== shopId) {
+      return { ok: false, reason: 'QR token does not match this shop.' };
+    }
+    if (new Date(session.expiresAt).getTime() <= Date.now()) {
+      delete sessions[token];
+      data.qrSessions = sessions;
+      saveDatabase(data);
+      return { ok: false, reason: 'QR session has expired. Please scan the counter QR again.' };
+    }
+
+    // First scan claim: bind token to this phone's HttpOnly session cookie
+    if (!session.boundCookieHash) {
+      session.boundCookieHash = newCookieHash;
+      sessions[token] = session;
+      data.qrSessions = sessions;
+      saveDatabase(data);
+      return { ok: true, session, assignedNewCookie: true };
+    }
+
+    // Subsequent refreshes from the same phone
+    if (cookieHash && session.boundCookieHash === cookieHash) {
+      return { ok: true, session, assignedNewCookie: false };
+    }
+
+    return {
+      ok: false,
+      reason: 'This QR session belongs to another device. Please scan the counter QR code with your own phone.',
+    };
+  },
+
+  revokeQrSessionsForShop(shopId: string): number {
+    const data = loadDatabase();
+    const sessions = data.qrSessions || {};
+    let removed = 0;
+    for (const [token, sess] of Object.entries(sessions)) {
+      if (sess.shopId === shopId) {
+        delete sessions[token];
+        removed++;
+      }
+    }
+    if (removed > 0) {
+      data.qrSessions = sessions;
+      saveDatabase(data);
+    }
+    return removed;
   },
 
   createShop(shopData: Omit<Shop, 'id' | 'createdAt'>): Shop {
@@ -212,6 +333,15 @@ export const db = {
       activePrinterId: shopData.activePrinterId || `prn_${targetSlug}_bw`,
       bulkDiscountThreshold: shopData.bulkDiscountThreshold ?? 0,
       bulkDiscountPercent: shopData.bulkDiscountPercent ?? 0,
+      qrCodeId: shopData.qrCodeId || `qr_${crypto.randomBytes(8).toString('hex')}`,
+      subscriptionStatus: shopData.subscriptionStatus || 'active',
+      planTier: shopData.planTier || 'basic',
+      soundboxEnabled: shopData.soundboxEnabled ?? (shopData.upiGateway?.provider === 'notification_listener'),
+      loginId: shopData.loginId,
+      passwordHash: shopData.passwordHash,
+      boundDeviceId: shopData.boundDeviceId ?? null,
+      boundDeviceName: shopData.boundDeviceName ?? null,
+      deviceTokenHash: shopData.deviceTokenHash ?? null,
       createdAt: new Date().toISOString(),
     };
     data.shops[targetSlug] = newShop;

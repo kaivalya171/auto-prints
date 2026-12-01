@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { isSuperAdminRequest, sanitizeShopForAdmin, sanitizeShopForPublic, sha256 } from '@/lib/auth';
 
 export async function GET(req: NextRequest) {
   try {
@@ -7,23 +8,33 @@ export async function GET(req: NextRequest) {
     const listAll = searchParams.get('all') === 'true';
 
     if (listAll) {
-      const shops = db.listShops();
+      if (!isSuperAdminRequest(req)) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      }
+      const shops = db.listShops().map(sanitizeShopForAdmin);
       return NextResponse.json({ success: true, shops });
     }
 
     const slug = searchParams.get('slug');
-    let shop = slug ? db.getShopBySlug(slug) : db.listShops()[0] || null;
+    if (!slug) {
+      return NextResponse.json({ error: 'slug is required' }, { status: 400 });
+    }
+    const shop = db.getShopBySlug(slug);
 
     if (!shop) {
       return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
     }
+
+    const deviceToken = req.headers.get('x-device-token') || '';
+    const isAuthedDevice = Boolean(deviceToken && shop.deviceTokenHash === sha256(deviceToken));
+    const isAdmin = isSuperAdminRequest(req);
 
     const agentStatus = db.getAgentStatus(shop.id);
     const consumablesStatus = db.getShopConsumablesStatus(shop.slug);
 
     return NextResponse.json({
       success: true,
-      shop,
+      shop: isAuthedDevice || isAdmin ? sanitizeShopForAdmin(shop) : sanitizeShopForPublic(shop),
       agentStatus,
       consumablesStatus,
     });

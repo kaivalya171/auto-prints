@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
+import { getUploadsDir } from '@/lib/storage';
 
-const UPLOADS_DIR = path.join(process.cwd(), 'public', 'uploads');
+const UPLOADS_DIR = getUploadsDir();
 
 function getContentType(fileName: string): string {
   const lower = fileName.toLowerCase();
@@ -30,16 +31,23 @@ export async function GET(
 
     const fullPath = path.join(UPLOADS_DIR, safeName);
     const resolvedDir = path.resolve(UPLOADS_DIR);
-    const resolvedFile = path.resolve(fullPath);
+    let resolvedFile = path.resolve(fullPath);
     if (!resolvedFile.startsWith(resolvedDir + path.sep)) {
       return NextResponse.json({ error: 'Access denied' }, { status: 403 });
     }
 
-    if (!fs.existsSync(resolvedFile)) {
-      return NextResponse.json({ error: 'File not found or already purged' }, { status: 404 });
+    if (!fs.existsSync(/*turbopackIgnore: true*/ resolvedFile)) {
+      // Fallback to static sample files packaged in public/uploads
+      const staticDir = path.resolve(path.join(process.cwd(), 'public', 'uploads'));
+      const staticCandidate = path.resolve(path.join(staticDir, safeName));
+      if (staticCandidate.startsWith(staticDir + path.sep) && fs.existsSync(/*turbopackIgnore: true*/ staticCandidate)) {
+        resolvedFile = staticCandidate;
+      } else {
+        return NextResponse.json({ error: 'File not found or already purged' }, { status: 404 });
+      }
     }
 
-    const buffer = fs.readFileSync(resolvedFile);
+    const buffer = fs.readFileSync(/*turbopackIgnore: true*/ resolvedFile);
     return new NextResponse(buffer, {
       status: 200,
       headers: {

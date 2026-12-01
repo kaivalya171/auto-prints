@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
 import { PDFDocument } from 'pdf-lib';
+import { getUploadsDir } from '@/lib/storage';
 
 // A4 dimensions in points (72 DPI standard for PDF units)
 const A4_WIDTH = 595.28;
@@ -104,8 +105,8 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Save to public/uploads
-    const uploadsDir = path.join(process.cwd(), 'public', 'uploads');
+    // Save to uploads directory (uses /tmp/autoprints/uploads automatically on Vercel)
+    const uploadsDir = getUploadsDir();
     if (!fs.existsSync(uploadsDir)) {
       fs.mkdirSync(uploadsDir, { recursive: true });
     }
