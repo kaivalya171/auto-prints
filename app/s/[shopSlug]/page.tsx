@@ -1,7 +1,6 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/link';
 import { Lock, QrCode } from 'lucide-react';
 
 /**
@@ -22,16 +21,10 @@ export default function LockedDirectShopRoute() {
         <p className="text-xs text-stone-600 mb-5 leading-relaxed">
           For security, typing a Shop ID or slug in the URL bar does not open the print portal. Please scan the <strong>QR Standee</strong> at the print counter with your phone camera to receive a valid session token.
         </p>
-        <div className="bg-[#FAF8F5] border border-stone-200 rounded-xl p-3 text-[11px] text-stone-500 flex items-center justify-center gap-2 mb-5">
+        <div className="bg-[#FAF8F5] border border-stone-200 rounded-xl p-3 text-[11px] text-stone-500 flex items-center justify-center gap-2">
           <QrCode className="w-4 h-4 text-orange-600 flex-shrink-0" />
           <span>Valid sessions are issued only when scanning the shop counter QR.</span>
         </div>
-        <Link
-          href="/"
-          className="inline-block px-5 py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-bold text-xs transition"
-        >
-          Go to Auto Prints Home
-        </Link>
       </div>
     </div>
   );

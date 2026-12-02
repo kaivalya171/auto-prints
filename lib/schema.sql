@@ -142,3 +142,16 @@ $$;
 INSERT INTO storage.buckets (id, name, public)
 VALUES ('print-uploads', 'print-uploads', false)
 ON CONFLICT (id) DO NOTHING;
+
+-- Grant full API access to server-side service_role and block public anon table access via RLS
+GRANT USAGE ON SCHEMA public TO service_role;
+GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO service_role;
+GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO service_role;
+GRANT EXECUTE ON FUNCTION public.next_ticket_sequence() TO service_role;
+
+ALTER TABLE public.shops ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.print_jobs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.qr_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.agent_status ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.processed_webhook_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.app_counters ENABLE ROW LEVEL SECURITY;

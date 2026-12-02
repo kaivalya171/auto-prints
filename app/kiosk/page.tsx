@@ -2,7 +2,6 @@
 
 import React, { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import Link from 'next/link';
 import { Lock, QrCode, RefreshCw } from 'lucide-react';
 import { CustomerKioskView } from '@/components/CustomerKioskView';
 import { ConsumablesStatus } from '@/lib/types';
@@ -87,16 +86,10 @@ function KioskGateContent() {
           <p className="text-xs text-stone-600 leading-relaxed mb-6">
             {errorMsg || 'Please scan the official QR code placed at the print shop counter using your phone camera.'}
           </p>
-          <div className="bg-[#FAF8F5] border border-stone-200 rounded-xl p-3 text-[11px] text-stone-500 flex items-center justify-center gap-2 mb-5">
+          <div className="bg-[#FAF8F5] border border-stone-200 rounded-xl p-3 text-[11px] text-stone-500 flex items-center justify-center gap-2">
             <QrCode className="w-4 h-4 text-orange-600 flex-shrink-0" />
             <span>Direct manual URLs and shared session links are blocked for counter security.</span>
           </div>
-          <Link
-            href="/"
-            className="inline-block px-5 py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-bold text-xs transition"
-          >
-            Back to Home
-          </Link>
         </div>
       </div>
     );
