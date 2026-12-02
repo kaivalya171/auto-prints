@@ -28,10 +28,37 @@ export function safeEqual(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+function getEncryptionKey(): Buffer {
+  return crypto.createHash('sha256').update(getAuthSecret(), 'utf8').digest();
+}
+
+export function encryptForAdmin(plainText: string): string {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', getEncryptionKey(), iv);
+  const enc = Buffer.concat([cipher.update(plainText, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${iv.toString('hex')}.${tag.toString('hex')}.${enc.toString('hex')}`;
+}
+
+export function decryptForAdmin(payload?: string): string | null {
+  if (!payload) return null;
+  try {
+    const [ivHex, tagHex, encHex] = payload.split('.');
+    if (!ivHex || !tagHex || !encHex) return null;
+    const decipher = crypto.createDecipheriv('aes-256-gcm', getEncryptionKey(), Buffer.from(ivHex, 'hex'));
+    decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
+    const dec = Buffer.concat([decipher.update(Buffer.from(encHex, 'hex')), decipher.final()]);
+    return dec.toString('utf8');
+  } catch {
+    return null;
+  }
+}
+
 export function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
   const derived = crypto.scryptSync(password, salt, 64).toString('hex');
-  return `${salt}:${derived}`;
+  const encrypted = encryptForAdmin(password);
+  return `${salt}:${derived}:${encrypted}`;
 }
 
 export function verifyPassword(password: string, storedHash?: string): boolean {
@@ -40,6 +67,13 @@ export function verifyPassword(password: string, storedHash?: string): boolean {
   if (!salt || !expectedHex) return false;
   const derivedHex = crypto.scryptSync(password, salt, 64).toString('hex');
   return safeEqual(derivedHex, expectedHex);
+}
+
+export function extractAdminVisiblePassword(storedHash?: string): string | null {
+  if (!storedHash) return null;
+  const parts = storedHash.split(':');
+  if (parts.length < 3 || !parts[2]) return null;
+  return decryptForAdmin(parts[2]);
 }
 
 export function generateQrCodeId(): string {

@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import QRCode from 'qrcode';
 import { db } from '@/lib/db';
 import {
+  extractAdminVisiblePassword,
   generateLoginId,
   generatePlainPassword,
   generateQrCodeId,
@@ -53,6 +54,7 @@ export async function GET(req: NextRequest) {
 
       return {
         ...sanitizeShopForAdmin(shop),
+        visiblePassword: extractAdminVisiblePassword(shop.passwordHash),
         isOnline: await db.isAgentOnline(shop.id),
         totalJobs: shopJobs.length,
         revenue,
@@ -242,17 +244,74 @@ export async function PATCH(req: NextRequest) {
       });
     }
 
-    // Generic field updates from Super Admin
+    // Generic / full details update from Super Admin Edit Modal
     const updates: Record<string, unknown> = {};
     if (body.subscriptionStatus) updates.subscriptionStatus = body.subscriptionStatus;
-    if (body.planTier) updates.planTier = body.planTier;
-    if (body.soundboxEnabled !== undefined) updates.soundboxEnabled = Boolean(body.soundboxEnabled);
-    if (body.name) updates.name = String(body.name).trim();
-    if (body.pricing) updates.pricing = body.pricing;
+    if (body.name !== undefined && String(body.name).trim()) updates.name = String(body.name).trim();
+    if (body.ownerName !== undefined) updates.ownerName = String(body.ownerName).trim();
+    if (body.phone !== undefined) updates.phone = String(body.phone).trim();
+    if (body.location !== undefined) updates.location = String(body.location).trim();
+    if (body.upiId !== undefined) updates.upiId = String(body.upiId).trim();
+    if (body.noticeMessage !== undefined) updates.noticeMessage = String(body.noticeMessage).trim();
+    if (body.pricing) {
+      updates.pricing = {
+        bwPerPage: Number(body.pricing.bwPerPage ?? shop.pricing.bwPerPage ?? 2),
+        colorPerPage: Number(body.pricing.colorPerPage ?? shop.pricing.colorPerPage ?? 10),
+        duplexExtra: Number(body.pricing.duplexExtra ?? shop.pricing.duplexExtra ?? 0),
+      };
+    }
     if (body.isOpen !== undefined) updates.isOpen = Boolean(body.isOpen);
 
+    if (body.loginId !== undefined) {
+      const nextLogin = String(body.loginId).trim().toUpperCase();
+      if (!nextLogin) {
+        return NextResponse.json({ error: 'Login ID cannot be empty' }, { status: 400 });
+      }
+      if (nextLogin.toLowerCase() !== (shop.loginId || '').toLowerCase()) {
+        const conflict = await db.getShopByLoginId(nextLogin);
+        if (conflict && conflict.id !== shop.id) {
+          return NextResponse.json({ error: `Login ID "${nextLogin}" is already assigned to another shop.` }, { status: 409 });
+        }
+      }
+      updates.loginId = nextLogin;
+    }
+
+    if (body.newPassword && String(body.newPassword).trim()) {
+      updates.passwordHash = hashPassword(String(body.newPassword).trim());
+    }
+
+    if (body.planTier !== undefined || body.soundboxEnabled !== undefined) {
+      const nextSoundbox =
+        body.soundboxEnabled !== undefined
+          ? Boolean(body.soundboxEnabled)
+          : body.planTier === 'pro_soundbox';
+      const nextPlan: PlanTier = nextSoundbox ? 'pro_soundbox' : 'basic';
+      updates.planTier = nextPlan;
+      updates.soundboxEnabled = nextSoundbox;
+      const currentGw = shop.upiGateway || { provider: 'direct_upi' };
+      updates.upiGateway = nextSoundbox
+        ? {
+            ...currentGw,
+            provider: 'notification_listener',
+            notificationSecret: currentGw.notificationSecret || `sbx_${crypto.randomBytes(12).toString('hex')}`,
+            enableUniquePaiseOffset: true,
+          }
+        : {
+            ...currentGw,
+            provider: currentGw.provider === 'notification_listener' ? 'direct_upi' : currentGw.provider,
+          };
+    }
+
     const updated = await db.updateShop(shop.slug, updates);
-    return NextResponse.json({ success: true, shop: updated ? sanitizeShopForAdmin(updated) : null });
+    return NextResponse.json({
+      success: true,
+      shop: updated
+        ? {
+            ...sanitizeShopForAdmin(updated),
+            visiblePassword: extractAdminVisiblePassword(updated.passwordHash),
+          }
+        : null,
+    });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Failed to update shop';
     return NextResponse.json({ error: message }, { status: 500 });

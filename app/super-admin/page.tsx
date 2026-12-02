@@ -21,6 +21,9 @@ import {
   LogOut,
   ExternalLink,
   X,
+  Pencil,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 
 interface AdminShopRow {
@@ -33,12 +36,14 @@ interface AdminShopRow {
   upiId: string;
   pricing: { bwPerPage: number; colorPerPage: number; duplexExtra: number };
   loginId?: string;
+  visiblePassword?: string | null;
   qrCodeId?: string;
   qrScanUrl: string;
   qrDataUrl: string;
   subscriptionStatus: 'active' | 'suspended';
   planTier: 'basic' | 'pro_soundbox';
   soundboxEnabled: boolean;
+  isOpen?: boolean;
   isDeviceLocked: boolean;
   boundDeviceName?: string | null;
   isOnline: boolean;
@@ -93,6 +98,91 @@ export default function SuperAdminPage() {
   // Handover / QR Modal
   const [handoverModal, setHandoverModal] = useState<HandoverCard | null>(null);
   const [copiedId, setCopiedId] = useState(false);
+
+  // Per-card password visibility & copy feedback
+  const [revealedPasswords, setRevealedPasswords] = useState<Record<string, boolean>>({});
+  const [copiedBadge, setCopiedBadge] = useState<string | null>(null);
+
+  // Edit Shop Modal State
+  const [editingShop, setEditingShop] = useState<AdminShopRow | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editOwner, setEditOwner] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editLocation, setEditLocation] = useState('');
+  const [editUpi, setEditUpi] = useState('');
+  const [editBwRate, setEditBwRate] = useState('2');
+  const [editColorRate, setEditColorRate] = useState('10');
+  const [editDuplexExtra, setEditDuplexExtra] = useState('0');
+  const [editPlan, setEditPlan] = useState<'basic' | 'pro_soundbox'>('pro_soundbox');
+  const [editIsOpen, setEditIsOpen] = useState(true);
+  const [editLoginId, setEditLoginId] = useState('');
+  const [editNewPassword, setEditNewPassword] = useState('');
+  const [showEditPass, setShowEditPass] = useState(false);
+  const [editError, setEditError] = useState('');
+
+  const copyInlineValue = (key: string, value: string) => {
+    navigator.clipboard.writeText(value);
+    setCopiedBadge(key);
+    setTimeout(() => setCopiedBadge((prev) => (prev === key ? null : prev)), 1600);
+  };
+
+  const openEditModal = (shop: AdminShopRow) => {
+    setEditingShop(shop);
+    setEditName(shop.name || '');
+    setEditOwner(shop.ownerName || '');
+    setEditPhone(shop.phone || '');
+    setEditLocation(shop.location || '');
+    setEditUpi(shop.upiId || '');
+    setEditBwRate(String(shop.pricing?.bwPerPage ?? 2));
+    setEditColorRate(String(shop.pricing?.colorPerPage ?? 10));
+    setEditDuplexExtra(String(shop.pricing?.duplexExtra ?? 0));
+    setEditPlan(shop.soundboxEnabled ? 'pro_soundbox' : 'basic');
+    setEditIsOpen(shop.isOpen !== false);
+    setEditLoginId(shop.loginId || '');
+    setEditNewPassword('');
+    setShowEditPass(false);
+    setEditError('');
+  };
+
+  const handleSaveShopEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingShop) return;
+    setEditError('');
+    setIsSubmitting(true);
+    try {
+      const res = await fetch('/api/super-admin/shops', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          slug: editingShop.slug,
+          name: editName.trim(),
+          ownerName: editOwner.trim(),
+          phone: editPhone.trim(),
+          location: editLocation.trim(),
+          upiId: editUpi.trim(),
+          pricing: {
+            bwPerPage: Number(editBwRate || 2),
+            colorPerPage: Number(editColorRate || 10),
+            duplexExtra: Number(editDuplexExtra || 0),
+          },
+          planTier: editPlan,
+          soundboxEnabled: editPlan === 'pro_soundbox',
+          isOpen: editIsOpen,
+          loginId: editLoginId.trim(),
+          newPassword: editNewPassword.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setEditError(data.error || 'Failed to save shop changes');
+        return;
+      }
+      setEditingShop(null);
+      await loadFleet();
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   const loadFleet = useCallback(async () => {
     setLoadingFleet(true);
@@ -607,18 +697,71 @@ export default function SuperAdminPage() {
                       </span>
                     </div>
 
-                    <div className="text-xs text-stone-500 flex flex-wrap items-center gap-x-4 gap-y-1">
+                    <div className="text-xs text-stone-500 flex flex-wrap items-center gap-x-4 gap-y-1.5">
                       <span>
                         Shop ID: <strong className="font-mono text-stone-800">{shop.id}</strong>
                       </span>
-                      <span>
-                        Login ID: <strong className="font-mono text-stone-800">{shop.loginId || '—'}</strong>
+                      <span className="inline-flex items-center gap-1">
+                        Login ID: <strong className="font-mono text-stone-900">{shop.loginId || '—'}</strong>
+                        {shop.loginId && (
+                          <button
+                            type="button"
+                            onClick={() => copyInlineValue(`${shop.id}_login`, shop.loginId || '')}
+                            className="text-orange-600 hover:text-orange-700 font-semibold ml-0.5"
+                            title="Copy Login ID"
+                          >
+                            {copiedBadge === `${shop.id}_login` ? '✓' : <Copy className="w-3 h-3 inline" />}
+                          </button>
+                        )}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        Password:{' '}
+                        {shop.visiblePassword ? (
+                          <>
+                            <strong className="font-mono text-stone-900">
+                              {revealedPasswords[shop.id] ? shop.visiblePassword : '••••••••••'}
+                            </strong>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setRevealedPasswords((prev) => ({ ...prev, [shop.id]: !prev[shop.id] }))
+                              }
+                              className="text-stone-500 hover:text-stone-900 ml-0.5"
+                              title={revealedPasswords[shop.id] ? 'Hide Password' : 'View Password'}
+                            >
+                              {revealedPasswords[shop.id] ? (
+                                <EyeOff className="w-3.5 h-3.5 inline" />
+                              ) : (
+                                <Eye className="w-3.5 h-3.5 inline" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => copyInlineValue(`${shop.id}_pass`, shop.visiblePassword || '')}
+                              className="text-orange-600 hover:text-orange-700 font-semibold"
+                              title="Copy Password"
+                            >
+                              {copiedBadge === `${shop.id}_pass` ? '✓' : <Copy className="w-3 h-3 inline" />}
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(shop)}
+                            className="text-orange-600 hover:underline font-semibold"
+                          >
+                            Set via Edit
+                          </button>
+                        )}
                       </span>
                       <span>
                         QR ID: <strong className="font-mono text-stone-800">{shop.qrCodeId || '—'}</strong>
                       </span>
                       <span>
                         UPI: <strong className="text-stone-800">{shop.upiId || 'Not set'}</strong>
+                      </span>
+                      <span>
+                        Rates: <strong className="text-stone-800">₹{shop.pricing?.bwPerPage ?? 2}/₹{shop.pricing?.colorPerPage ?? 10}</strong>
                       </span>
                       <span>
                         Jobs: <strong>{shop.totalJobs}</strong> (₹{shop.revenue})
@@ -629,11 +772,20 @@ export default function SuperAdminPage() {
                   {/* Actions */}
                   <div className="flex flex-wrap items-center gap-2">
                     <button
+                      onClick={() => openEditModal(shop)}
+                      className="inline-flex items-center gap-1 text-xs font-bold px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-700 text-white"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      <span>Edit</span>
+                    </button>
+
+                    <button
                       onClick={() =>
                         setHandoverModal({
                           shopName: shop.name,
                           shopId: shop.id,
                           loginId: shop.loginId || '',
+                          password: shop.visiblePassword || undefined,
                           qrScanUrl: shop.qrScanUrl,
                           qrDataUrl: shop.qrDataUrl,
                         })
@@ -792,6 +944,196 @@ export default function SuperAdminPage() {
               <span>Test Scanning This QR in New Tab</span>
               <ExternalLink className="w-3 h-3" />
             </a>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Shop Details Modal */}
+      {editingShop && (
+        <div className="fixed inset-0 z-50 bg-stone-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white border border-stone-200 rounded-2xl w-full max-w-2xl p-6 shadow-2xl relative my-8">
+            <button
+              onClick={() => setEditingShop(null)}
+              className="absolute top-4 right-4 text-stone-400 hover:text-stone-800"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <h3 className="text-lg font-bold text-stone-900">Edit Shop Details</h3>
+            <p className="text-xs text-stone-500 mt-0.5 mb-4">
+              Shop ID: <strong className="font-mono text-stone-800">{editingShop.id}</strong> • Slug: <strong className="font-mono text-stone-800">{editingShop.slug}</strong>
+            </p>
+
+            <form onSubmit={handleSaveShopEdit} className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">Shop Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  className="w-full bg-[#FAF8F5] border border-stone-300 rounded-xl px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">Owner Name</label>
+                <input
+                  type="text"
+                  value={editOwner}
+                  onChange={(e) => setEditOwner(e.target.value)}
+                  className="w-full bg-[#FAF8F5] border border-stone-300 rounded-xl px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">Owner Phone</label>
+                <input
+                  type="text"
+                  value={editPhone}
+                  onChange={(e) => setEditPhone(e.target.value)}
+                  className="w-full bg-[#FAF8F5] border border-stone-300 rounded-xl px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">Shop Location</label>
+                <input
+                  type="text"
+                  value={editLocation}
+                  onChange={(e) => setEditLocation(e.target.value)}
+                  className="w-full bg-[#FAF8F5] border border-stone-300 rounded-xl px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">UPI ID (VPA)</label>
+                <input
+                  type="text"
+                  value={editUpi}
+                  onChange={(e) => setEditUpi(e.target.value)}
+                  placeholder="name@ybl or name@okaxis"
+                  className="w-full bg-[#FAF8F5] border border-stone-300 rounded-xl px-3 py-2 text-sm font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">Subscription Plan</label>
+                <select
+                  value={editPlan}
+                  onChange={(e) => setEditPlan(e.target.value as 'basic' | 'pro_soundbox')}
+                  className="w-full bg-[#FAF8F5] border border-stone-300 rounded-xl px-3 py-2 text-sm"
+                >
+                  <option value="pro_soundbox">Pro + Soundbox Auto-Verify Add-On</option>
+                  <option value="basic">Basic Plan (Direct UPI + UTR Review)</option>
+                </select>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="block text-[11px] font-bold text-stone-700 mb-1">B&amp;W (₹)</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={editBwRate}
+                    onChange={(e) => setEditBwRate(e.target.value)}
+                    className="w-full bg-[#FAF8F5] border border-stone-300 rounded-xl px-2.5 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-stone-700 mb-1">Color (₹)</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={editColorRate}
+                    onChange={(e) => setEditColorRate(e.target.value)}
+                    className="w-full bg-[#FAF8F5] border border-stone-300 rounded-xl px-2.5 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-stone-700 mb-1">Duplex +₹</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={editDuplexExtra}
+                    onChange={(e) => setEditDuplexExtra(e.target.value)}
+                    className="w-full bg-[#FAF8F5] border border-stone-300 rounded-xl px-2.5 py-2 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-end pb-1.5">
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-stone-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={editIsOpen}
+                    onChange={(e) => setEditIsOpen(e.target.checked)}
+                    className="rounded"
+                  />
+                  <span>Counter Open (Accepting Customer Jobs)</span>
+                </label>
+              </div>
+
+              <div className="sm:col-span-2 border-t border-stone-200 pt-3 mt-1 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">Desktop Login ID *</label>
+                  <input
+                    type="text"
+                    required
+                    value={editLoginId}
+                    onChange={(e) => setEditLoginId(e.target.value)}
+                    className="w-full bg-[#FAF8F5] border border-stone-300 rounded-xl px-3 py-2 text-sm font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">
+                    {editingShop.visiblePassword ? 'Password (leave blank to keep current)' : 'Set New Password'}
+                  </label>
+                  <div className="flex gap-1.5">
+                    <div className="relative flex-1">
+                      <input
+                        type={showEditPass ? 'text' : 'password'}
+                        value={editNewPassword}
+                        onChange={(e) => setEditNewPassword(e.target.value)}
+                        placeholder={editingShop.visiblePassword || 'Enter new password'}
+                        className="w-full bg-[#FAF8F5] border border-stone-300 rounded-xl px-3 py-2 pr-8 text-sm font-mono"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowEditPass((v) => !v)}
+                        className="absolute right-2.5 top-2.5 text-stone-400 hover:text-stone-700"
+                      >
+                        {showEditPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {editError && (
+                <div className="sm:col-span-2 text-xs text-red-600 font-semibold bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                  {editError}
+                </div>
+              )}
+
+              <div className="sm:col-span-2 flex items-center justify-end gap-2 pt-2 border-t border-stone-100">
+                <button
+                  type="button"
+                  onClick={() => setEditingShop(null)}
+                  className="px-4 py-2 rounded-xl border border-stone-200 bg-white hover:bg-stone-100 text-xs font-bold text-stone-700"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="px-5 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold disabled:opacity-50"
+                >
+                  {isSubmitting ? 'Saving...' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
