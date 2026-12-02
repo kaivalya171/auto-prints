@@ -117,7 +117,7 @@ export default function SuperAdminPage() {
   const [editIsOpen, setEditIsOpen] = useState(true);
   const [editLoginId, setEditLoginId] = useState('');
   const [editNewPassword, setEditNewPassword] = useState('');
-  const [showEditPass, setShowEditPass] = useState(false);
+  const [showEditPass, setShowEditPass] = useState(true);
   const [editError, setEditError] = useState('');
 
   const copyInlineValue = (key: string, value: string) => {
@@ -140,7 +140,7 @@ export default function SuperAdminPage() {
     setEditIsOpen(shop.isOpen !== false);
     setEditLoginId(shop.loginId || '');
     setEditNewPassword('');
-    setShowEditPass(false);
+    setShowEditPass(true);
     setEditError('');
   };
 
@@ -718,21 +718,24 @@ export default function SuperAdminPage() {
                         Password:{' '}
                         {shop.visiblePassword ? (
                           <>
-                            <strong className="font-mono text-stone-900">
-                              {revealedPasswords[shop.id] ? shop.visiblePassword : '••••••••••'}
+                            <strong className="font-mono text-orange-700 bg-orange-50 px-1.5 py-0.5 rounded border border-orange-200/80">
+                              {revealedPasswords[shop.id] === false ? '••••••••••' : shop.visiblePassword}
                             </strong>
                             <button
                               type="button"
                               onClick={() =>
-                                setRevealedPasswords((prev) => ({ ...prev, [shop.id]: !prev[shop.id] }))
+                                setRevealedPasswords((prev) => ({
+                                  ...prev,
+                                  [shop.id]: prev[shop.id] === false ? true : false,
+                                }))
                               }
                               className="text-stone-500 hover:text-stone-900 ml-0.5"
-                              title={revealedPasswords[shop.id] ? 'Hide Password' : 'View Password'}
+                              title={revealedPasswords[shop.id] === false ? 'Show Password' : 'Hide Password'}
                             >
-                              {revealedPasswords[shop.id] ? (
-                                <EyeOff className="w-3.5 h-3.5 inline" />
-                              ) : (
+                              {revealedPasswords[shop.id] === false ? (
                                 <Eye className="w-3.5 h-3.5 inline" />
+                              ) : (
+                                <EyeOff className="w-3.5 h-3.5 inline" />
                               )}
                             </button>
                             <button
@@ -750,7 +753,7 @@ export default function SuperAdminPage() {
                             onClick={() => openEditModal(shop)}
                             className="text-orange-600 hover:underline font-semibold"
                           >
-                            Set via Edit
+                            Legacy shop — click to set viewable password
                           </button>
                         )}
                       </span>
@@ -1088,7 +1091,17 @@ export default function SuperAdminPage() {
 
                 <div>
                   <label className="block text-xs font-bold text-stone-700 mb-1">
-                    {editingShop.visiblePassword ? 'Password (leave blank to keep current)' : 'Set New Password'}
+                    {editingShop.visiblePassword ? (
+                      <span>
+                        New Password (Current:{' '}
+                        <code className="font-mono text-orange-700 bg-orange-50 px-1 rounded">
+                          {editingShop.visiblePassword}
+                        </code>
+                        )
+                      </span>
+                    ) : (
+                      'Set New Password (makes password viewable)'
+                    )}
                   </label>
                   <div className="flex gap-1.5">
                     <div className="relative flex-1">
@@ -1096,7 +1109,7 @@ export default function SuperAdminPage() {
                         type={showEditPass ? 'text' : 'password'}
                         value={editNewPassword}
                         onChange={(e) => setEditNewPassword(e.target.value)}
-                        placeholder={editingShop.visiblePassword || 'Enter new password'}
+                        placeholder={editingShop.visiblePassword ? 'Leave blank to keep current' : 'Enter password to save'}
                         className="w-full bg-[#FAF8F5] border border-stone-300 rounded-xl px-3 py-2 pr-8 text-sm font-mono"
                       />
                       <button
