@@ -1,0 +1,9 @@
+/node_modules
+/.next
+/data
+.env.local
+.env*.local
+/public/downloads/*.zip
+/public/uploads/*
+!/public/uploads/sample-*
+.DS_Store
