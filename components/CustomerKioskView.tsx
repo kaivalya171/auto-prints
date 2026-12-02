@@ -1798,9 +1798,9 @@ export function CustomerKioskView({
               <span className="font-semibold text-stone-700">Auto Prints Express</span>
             </div>
 
-            <Link href="/standee" className="hover:text-orange-600 text-stone-600 font-medium">
-              View QR Standee ↗
-            </Link>
+            <span className="text-[11px] text-emerald-700 font-semibold">
+              Verified QR Session
+            </span>
           </footer>
         )}
 
@@ -1821,21 +1821,36 @@ export function CustomerKioskView({
               </div>
 
               <h3 className="font-bold text-xl text-stone-900">Scan & Pay via Any UPI</h3>
-              <p className="text-xs text-stone-500 mt-1 mb-4">
-                Pay to <span className="text-stone-800 font-bold">{upiModal.payeeName}</span> ({upiModal.upiId})
+              <p className="text-xs text-stone-500 mt-1 mb-2">
+                Pay to <span className="text-stone-800 font-bold">{upiModal.payeeName}</span>
               </p>
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FAF8F5] border border-stone-200 text-[11px] text-stone-700 font-mono mb-3">
+                <span>{upiModal.upiId}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard.writeText(upiModal.upiId);
+                    setCopiedToken(true);
+                    setTimeout(() => setCopiedToken(false), 1800);
+                  }}
+                  className="text-orange-600 font-sans font-bold hover:underline flex items-center gap-0.5 ml-1"
+                >
+                  <Copy className="w-3 h-3" />
+                  <span>{copiedToken ? 'Copied' : 'Copy'}</span>
+                </button>
+              </div>
 
               {/* Dynamic QR Code Frame */}
-              <div className="p-3 bg-white rounded-xl shadow-md border-2 border-orange-500 mb-4">
+              <div className="p-2 bg-white rounded-xl shadow-md border-2 border-orange-500 mb-3">
                 {upiModal.upiQrDataUrl ? (
                   /* eslint-disable-next-line @next/next/no-img-element */
                   <img
                     src={upiModal.upiQrDataUrl}
                     alt="Scan UPI QR"
-                    className="w-48 h-48 object-contain"
+                    className="w-52 h-52 object-contain"
                   />
                 ) : (
-                  <div className="w-48 h-48 bg-stone-100 animate-pulse rounded-lg"></div>
+                  <div className="w-52 h-52 bg-stone-100 animate-pulse rounded-lg"></div>
                 )}
               </div>
 
@@ -1866,13 +1881,23 @@ export function CustomerKioskView({
                     <ExternalLink className="w-3.5 h-3.5" />
                   </a>
                 ) : (
-                  <a
-                    href={upiModal.upiLink}
-                    className="w-full bg-stone-100 hover:bg-stone-200 border border-stone-200 text-stone-800 font-bold text-xs py-2.5 rounded-lg transition flex items-center justify-center gap-1.5 shadow-2xs"
-                  >
-                    <span>Open in PhonePe / GPay / Paytm</span>
-                    <ExternalLink className="w-3.5 h-3.5 text-stone-500" />
-                  </a>
+                  <div className="grid grid-cols-2 gap-2">
+                    <a
+                      href={upiModal.upiLink}
+                      className="bg-stone-100 hover:bg-stone-200 border border-stone-200 text-stone-800 font-bold text-xs py-2.5 px-2 rounded-lg transition flex items-center justify-center gap-1 shadow-2xs"
+                    >
+                      <span>Open UPI App</span>
+                      <ExternalLink className="w-3.5 h-3.5 text-stone-500" />
+                    </a>
+                    <a
+                      href={upiModal.upiQrDataUrl}
+                      download={`autoprints_${upiModal.ticketNumber.replace('#', '')}_qr.png`}
+                      className="bg-stone-100 hover:bg-stone-200 border border-stone-200 text-stone-800 font-bold text-xs py-2.5 px-2 rounded-lg transition flex items-center justify-center gap-1 shadow-2xs"
+                    >
+                      <QrCode className="w-3.5 h-3.5 text-orange-600" />
+                      <span>Save QR Image</span>
+                    </a>
+                  </div>
                 )}
 
                 {activeJob?.status === 'under_review' ? (

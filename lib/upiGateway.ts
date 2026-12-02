@@ -42,15 +42,18 @@ export function generateUpiIntent(
   payeeName: string,
   amountInRs: number,
   orderNo: string,
-  ticketNumber: string
+  ticketNumber: string,
+  includeMerchantRef: boolean = false
 ): string {
   const cleanUpi = upiId.trim();
-  const encodedName = encodeURIComponent((payeeName || 'Print Counter').trim());
-  const encodedNote = encodeURIComponent(`AutoPrints ${ticketNumber}`);
+  const cleanName = (payeeName || 'Print Counter').replace(/[^a-zA-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim() || 'Print Counter';
+  const cleanTicket = String(ticketNumber || '').replace(/[^a-zA-Z0-9]/g, '');
+  const encodedName = encodeURIComponent(cleanName.slice(0, 40));
+  const encodedNote = encodeURIComponent(`AutoPrints ${cleanTicket}`.trim());
   const amountStr = amountInRs.toFixed(2);
-  const encodedTr = encodeURIComponent(orderNo);
+  const trPart = includeMerchantRef ? `&tr=${encodeURIComponent(orderNo)}` : '';
 
-  return `upi://pay?pa=${cleanUpi}&pn=${encodedName}&am=${amountStr}&cu=INR&tr=${encodedTr}&tn=${encodedNote}`;
+  return `upi://pay?pa=${cleanUpi}&pn=${encodedName}&am=${amountStr}&cu=INR${trPart}&tn=${encodedNote}`;
 }
 
 export function resolveGatewayConfig(shop: Shop): UpiGatewayConfig {
@@ -106,11 +109,12 @@ export async function createUpiGatewayOrder(
     }
 
     const d = json.data;
-    const upiLink = d.upi_intent || generateUpiIntent(shop.upiId, shop.name, job.totalPrice, d.order_id, job.ticketNumber);
+    const upiLink = d.upi_intent || generateUpiIntent(shop.upiId, shop.name, job.totalPrice, d.order_id, job.ticketNumber, true);
     const upiQrDataUrl = await QRCode.toDataURL(upiLink, {
-      width: 320,
-      margin: 1,
-      color: { dark: '#0f172a', light: '#ffffff' },
+      width: 360,
+      margin: 4,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#000000', light: '#ffffff' },
     });
 
     return {
@@ -124,13 +128,15 @@ export async function createUpiGatewayOrder(
     };
   }
 
-  // 2. Native Built-in Gateway (paytm_business, phonepe_pg, direct_upi)
+  // 2. Native Built-in Gateway (paytm_business, phonepe_pg, direct_upi, notification_listener)
   const orderNo = job.gatewayOrderNo || generateOrderNo();
-  const upiLink = generateUpiIntent(shop.upiId, shop.name, job.totalPrice, orderNo, job.ticketNumber);
+  const isMerchantGateway = gwConfig.provider === 'paytm_business' || gwConfig.provider === 'phonepe_pg';
+  const upiLink = generateUpiIntent(shop.upiId, shop.name, job.totalPrice, orderNo, job.ticketNumber, isMerchantGateway);
   const upiQrDataUrl = await QRCode.toDataURL(upiLink, {
-    width: 320,
-    margin: 1,
-    color: { dark: '#0f172a', light: '#ffffff' },
+    width: 360,
+    margin: 4,
+    errorCorrectionLevel: 'M',
+    color: { dark: '#000000', light: '#ffffff' },
   });
 
   let paymentUrl: string | undefined = undefined;
