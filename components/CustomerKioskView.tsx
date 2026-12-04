@@ -26,6 +26,14 @@ import {
 import Link from 'next/link';
 import { PDFDocument } from 'pdf-lib';
 import { DocumentPreviewModal } from '@/components/DocumentPreviewModal';
+import { ImageScanStudio } from '@/components/ImageScanStudio';
+import {
+  composeImagesToPdfBlob,
+  ImageFitMode,
+  ImageLayoutMode,
+  readImageFileForStudio,
+  ScannedImageItem,
+} from '@/lib/imagePdfBuilder';
 import { ConsumablesStatus } from '@/lib/types';
 
 interface ShopData {
@@ -126,10 +134,14 @@ export function CustomerKioskView({
   const [utrInput, setUtrInput] = useState('');
   const [utrError, setUtrError] = useState('');
 
-  // Fullscreen Preview Modal
+  // Fullscreen Preview Modal & Multi-Page Image Scan Studio State
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [copiedToken, setCopiedToken] = useState(false);
+  const [scannedImages, setScannedImages] = useState<ScannedImageItem[]>([]);
+  const [imageLayoutMode, setImageLayoutMode] = useState<ImageLayoutMode>('single_full');
+  const [imageFitMode, setImageFitMode] = useState<ImageFitMode>('contain');
+  const [imageScalePercent, setImageScalePercent] = useState<number>(95);
 
   // Web Audio chime helper for print completion
   const playCompletionChime = () => {
@@ -290,112 +302,151 @@ export function CustomerKioskView({
   const pricingDetails = calculatePricingDetails();
   const estimatedPrice = pricingDetails.total;
 
-  const handleFileUpload = async (file: File) => {
-    setIsUploading(true);
+  const uploadPdfBlob = async (pdfBlob: Blob, uploadName: string, knownPageCount: number) => {
+    const presignRes = await fetch('/api/upload/presign', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fileName: uploadName,
+        fileType: 'application/pdf',
+        fileSize: pdfBlob.size,
+      }),
+    });
+    const presign = await presignRes.json();
 
-    try {
-      const lower = file.name.toLowerCase();
-      const isPdf = lower.endsWith('.pdf') || file.type === 'application/pdf';
-      const isJpg = lower.endsWith('.jpg') || lower.endsWith('.jpeg') || file.type === 'image/jpeg';
-      const isPng = lower.endsWith('.png') || file.type === 'image/png';
-
-      if (!isPdf && !isJpg && !isPng) {
-        alert('Unsupported file format. Please upload a PDF, JPG, or PNG file.');
-        return;
+    if (presign.success && presign.mode === 'supabase_direct' && presign.uploadUrl) {
+      const putRes = await fetch(presign.uploadUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/pdf' },
+        body: pdfBlob,
+      });
+      if (!putRes.ok) {
+        throw new Error(`Direct cloud upload failed (${putRes.status})`);
       }
+
+      setFileInfo({
+        fileUrl: presign.fileUrl,
+        fileName: uploadName,
+        fileSize: pdfBlob.size,
+        pageCount: knownPageCount,
+      });
+      setCurrentPreviewPage(1);
+      setStep(2);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append('file', new File([pdfBlob], uploadName, { type: 'application/pdf' }));
+    const res = await fetch('/api/upload', {
+      method: 'POST',
+      body: formData,
+    });
+    const data = await res.json();
+
+    if (data.success) {
+      setFileInfo({
+        fileUrl: data.fileUrl,
+        fileName: data.fileName,
+        fileSize: data.fileSize,
+        pageCount: data.pageCount || knownPageCount || 1,
+      });
+      setCurrentPreviewPage(1);
+      setStep(2);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      alert(data.error || 'Upload failed');
+    }
+  };
+
+  const handleFilesSelected = async (fileList: FileList | File[]) => {
+    const files = Array.from(fileList || []);
+    if (files.length === 0) return;
+
+    const firstLower = files[0].name.toLowerCase();
+    const isSinglePdf =
+      files.length === 1 && (firstLower.endsWith('.pdf') || files[0].type === 'application/pdf');
+
+    if (isSinglePdf) {
+      const file = files[0];
       if (file.size > 50 * 1024 * 1024) {
         alert('File exceeds 50MB limit.');
         return;
       }
-
-      let uploadBlob: Blob = file;
-      let uploadName = file.name;
-      let extractedPageCount = 1;
-
-      // Prepare PDF bytes & page count in browser when possible (allows direct 50MB Supabase upload)
-      const presignRes = await fetch('/api/upload/presign', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          fileName: isPdf ? file.name : `${file.name.replace(/\.[^.]+$/, '')}_converted.pdf`,
-          fileType: 'application/pdf',
-          fileSize: file.size,
-        }),
-      });
-      const presign = await presignRes.json();
-
-      if (presign.success && presign.mode === 'supabase_direct' && presign.uploadUrl) {
+      setIsUploading(true);
+      try {
+        setScannedImages([]);
         const arrayBuf = await file.arrayBuffer();
-        if (isPdf) {
-          try {
-            const doc = await PDFDocument.load(arrayBuf, { ignoreEncryption: true });
-            extractedPageCount = Math.max(1, doc.getPageCount());
-          } catch {
-            extractedPageCount = 1;
-          }
-          uploadBlob = new Blob([arrayBuf], { type: 'application/pdf' });
-        } else {
-          // Convert JPG/PNG to standardized A4 PDF in browser before direct bucket upload
-          const pdfDoc = await PDFDocument.create();
-          const img = isJpg ? await pdfDoc.embedJpg(arrayBuf) : await pdfDoc.embedPng(arrayBuf);
-          const A4_W = 595.28;
-          const A4_H = 841.89;
-          const MARGIN = 36;
-          const page = pdfDoc.addPage([A4_W, A4_H]);
-          const { width, height } = img.scaleToFit(A4_W - MARGIN * 2, A4_H - MARGIN * 2);
-          page.drawImage(img, { x: (A4_W - width) / 2, y: (A4_H - height) / 2, width, height });
-          const pdfBytes = await pdfDoc.save();
-          uploadBlob = new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' });
-          uploadName = `${file.name.replace(/\.[^.]+$/, '')}_converted.pdf`;
+        let extractedPageCount = 1;
+        try {
+          const doc = await PDFDocument.load(arrayBuf, { ignoreEncryption: true });
+          extractedPageCount = Math.max(1, doc.getPageCount());
+        } catch {
           extractedPageCount = 1;
         }
+        await uploadPdfBlob(new Blob([arrayBuf], { type: 'application/pdf' }), file.name, extractedPageCount);
+      } catch (err: unknown) {
+        alert('Upload failed: ' + (err instanceof Error ? err.message : 'Unknown error'));
+      } finally {
+        setIsUploading(false);
+      }
+      return;
+    }
 
-        const putRes = await fetch(presign.uploadUrl, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/pdf' },
-          body: uploadBlob,
-        });
-        if (!putRes.ok) {
-          throw new Error(`Direct cloud upload failed (${putRes.status})`);
-        }
+    // Handle 1 or more images / camera scans -> open or append to Scan & Collage Studio
+    const imageFiles = files.filter((f) => {
+      const lower = f.name.toLowerCase();
+      return (
+        f.type.startsWith('image/') ||
+        lower.endsWith('.jpg') ||
+        lower.endsWith('.jpeg') ||
+        lower.endsWith('.png') ||
+        lower.endsWith('.webp')
+      );
+    });
 
-        setFileInfo({
-          fileUrl: presign.fileUrl,
-          fileName: uploadName,
-          fileSize: uploadBlob.size,
-          pageCount: extractedPageCount,
-        });
-        setCurrentPreviewPage(1);
-        setStep(2);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (imageFiles.length === 0) {
+      alert('Unsupported file format. Please upload a PDF or JPG/PNG image.');
+      return;
+    }
+
+    setIsUploading(true);
+    try {
+      const loaded = await Promise.all(imageFiles.map((imgFile) => readImageFileForStudio(imgFile)));
+      setScannedImages((prev) => [...prev, ...loaded]);
+      setFileInfo(null);
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : 'Could not read selected image');
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const handleBuildAndUploadFromImages = async () => {
+    if (scannedImages.length === 0) return;
+    setIsUploading(true);
+    try {
+      const { blob, pageCount } = await composeImagesToPdfBlob(
+        scannedImages,
+        imageLayoutMode,
+        imageFitMode,
+        imageScalePercent
+      );
+      if (blob.size > 50 * 1024 * 1024) {
+        alert('Combined PDF exceeds 50MB limit. Please remove a few high-res photos.');
         return;
       }
-
-      // Local / standard multipart fallback
-      const formData = new FormData();
-      formData.append('file', file);
-      const res = await fetch('/api/upload', {
-        method: 'POST',
-        body: formData,
-      });
-      const data = await res.json();
-
-      if (data.success) {
-        setFileInfo({
-          fileUrl: data.fileUrl,
-          fileName: data.fileName,
-          fileSize: data.fileSize,
-          pageCount: data.pageCount || 1,
-        });
-        setCurrentPreviewPage(1);
-        setStep(2);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      } else {
-        alert(data.error || 'Upload failed');
-      }
+      const label =
+        imageLayoutMode === 'id_card_dual'
+          ? 'ID_Card_Print'
+          : imageLayoutMode === 'passport_grid'
+          ? 'Passport_Photos'
+          : imageLayoutMode === 'collage_2up' || imageLayoutMode === 'collage_4up'
+          ? 'Photo_Collage'
+          : 'Scanned_Pages';
+      await uploadPdfBlob(blob, `${label}_${scannedImages.length}imgs.pdf`, pageCount);
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Unknown error';
-      alert('Upload failed: ' + message);
+      alert('Could not prepare PDF: ' + (err instanceof Error ? err.message : 'Unknown error'));
     } finally {
       setIsUploading(false);
     }
@@ -773,7 +824,26 @@ export function CustomerKioskView({
                 </div>
               )}
 
-              {/* Upload Drop Zone Container */}
+              {scannedImages.length > 0 ? (
+                <ImageScanStudio
+                  images={scannedImages}
+                  layoutMode={imageLayoutMode}
+                  fitMode={imageFitMode}
+                  scalePercent={imageScalePercent}
+                  isBuilding={isUploading}
+                  onAddFiles={(files) => handleFilesSelected(files)}
+                  onUpdateImages={setScannedImages}
+                  onChangeLayout={setImageLayoutMode}
+                  onChangeFit={setImageFitMode}
+                  onChangeScale={setImageScalePercent}
+                  onConfirmBuildPdf={handleBuildAndUploadFromImages}
+                  onClearAll={() => {
+                    setScannedImages([]);
+                    setFileInfo(null);
+                  }}
+                />
+              ) : (
+              /* Upload Drop Zone Container */
               <div
                 onDragOver={(e) => {
                   e.preventDefault();
@@ -783,8 +853,8 @@ export function CustomerKioskView({
                 onDrop={(e) => {
                   e.preventDefault();
                   setIsDragging(false);
-                  if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-                    handleFileUpload(e.dataTransfer.files[0]);
+                  if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                    handleFilesSelected(e.dataTransfer.files);
                   }
                 }}
                 className={`border-2 border-dashed rounded-2xl p-7 sm:p-12 lg:p-16 flex flex-col items-center justify-center text-center transition-all duration-200 relative bg-white shadow-xs ${
@@ -798,11 +868,13 @@ export function CustomerKioskView({
                 <input
                   id="file-upload"
                   type="file"
+                  multiple
                   className="hidden"
-                  accept=".pdf,.png,.jpg,.jpeg"
+                  accept=".pdf,.png,.jpg,.jpeg,.webp,image/*"
                   onChange={(e) => {
-                    if (e.target.files && e.target.files[0]) {
-                      handleFileUpload(e.target.files[0]);
+                    if (e.target.files && e.target.files.length > 0) {
+                      handleFilesSelected(e.target.files);
+                      e.target.value = '';
                     }
                   }}
                 />
@@ -814,8 +886,9 @@ export function CustomerKioskView({
                   capture="environment"
                   className="hidden"
                   onChange={(e) => {
-                    if (e.target.files && e.target.files[0]) {
-                      handleFileUpload(e.target.files[0]);
+                    if (e.target.files && e.target.files.length > 0) {
+                      handleFilesSelected(e.target.files);
+                      e.target.value = '';
                     }
                   }}
                 />
@@ -866,6 +939,7 @@ export function CustomerKioskView({
                   </label>
                 </div>
               </div>
+              )}
 
               {/* Responsive 3-Card Assurance Row (Phone: Stacked, Tablet/Laptop: 3 Columns) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -963,10 +1037,22 @@ export function CustomerKioskView({
                       <span className="text-[11px] capitalize">{orientation === 'portrait' ? 'Port' : 'Land'}</span>
                     </button>
 
+                    {scannedImages.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setStep(1)}
+                        className="px-2 py-1.5 rounded-lg bg-orange-50 hover:bg-orange-100 border border-orange-200 text-orange-700 text-xs font-bold transition"
+                        title="Add more pages, change collage layout, or resize images"
+                      >
+                        Edit Layout
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       onClick={() => {
                         setFileInfo(null);
+                        setScannedImages([]);
                         setStep(1);
                       }}
                       className="px-2 py-1.5 rounded-lg bg-[#FAF8F5] hover:bg-stone-100 text-stone-500 hover:text-red-600 text-xs font-semibold transition"
