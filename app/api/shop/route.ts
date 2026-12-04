@@ -70,6 +70,32 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Shop name and slug are required' }, { status: 400 });
     }
 
+    const isAdmin = isSuperAdminRequest(req);
+    const existingShop =
+      (await db.getShopBySlug(slug.toLowerCase().replace(/[^a-z0-9-]/g, '-'))) ||
+      (oldSlug ? await db.getShopBySlug(String(oldSlug).toLowerCase().replace(/[^a-z0-9-]/g, '-')) : null);
+
+    // Non-admin saves on existing shops must preserve the admin-assigned plan & verification provider
+    const resolvedUpiGateway =
+      existingShop && !isAdmin
+        ? {
+            ...(existingShop.upiGateway || { provider: 'direct_upi' }),
+            ...(upiGateway && typeof upiGateway === 'object'
+              ? {
+                  notificationSecret:
+                    upiGateway.notificationSecret !== undefined
+                      ? upiGateway.notificationSecret
+                      : existingShop.upiGateway?.notificationSecret,
+                  enableUniquePaiseOffset:
+                    upiGateway.enableUniquePaiseOffset !== undefined
+                      ? upiGateway.enableUniquePaiseOffset
+                      : existingShop.upiGateway?.enableUniquePaiseOffset,
+                }
+              : {}),
+            provider: existingShop.upiGateway?.provider || (existingShop.soundboxEnabled ? 'notification_listener' : 'direct_upi'),
+          }
+        : upiGateway || { provider: 'direct_upi' };
+
     const upserted = await db.upsertShop({
       slug,
       oldSlug,
@@ -78,7 +104,7 @@ export async function POST(req: NextRequest) {
       phone: phone || '',
       location: location || '',
       upiId: upiId || '',
-      upiGateway: upiGateway || { provider: 'direct_upi' },
+      upiGateway: resolvedUpiGateway,
       isOpen: isOpen ?? true,
       noticeMessage: noticeMessage || '',
       autoPrintEnabled: true,
@@ -111,7 +137,24 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: 'Shop slug is required' }, { status: 400 });
     }
 
-    const updated = await db.updateShop(slug, body);
+    const sanitizedUpdates = { ...body };
+    if (!isSuperAdminRequest(req)) {
+      delete sanitizedUpdates.planTier;
+      delete sanitizedUpdates.soundboxEnabled;
+      delete sanitizedUpdates.subscriptionStatus;
+      if (sanitizedUpdates.upiGateway) {
+        const existing = await db.getShopBySlug(slug);
+        if (existing) {
+          sanitizedUpdates.upiGateway = {
+            ...(existing.upiGateway || { provider: 'direct_upi' }),
+            ...sanitizedUpdates.upiGateway,
+            provider: existing.upiGateway?.provider || (existing.soundboxEnabled ? 'notification_listener' : 'direct_upi'),
+          };
+        }
+      }
+    }
+
+    const updated = await db.updateShop(slug, sanitizedUpdates);
     if (!updated) {
       return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
     }
