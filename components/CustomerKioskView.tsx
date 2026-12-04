@@ -24,16 +24,23 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import Link from 'next/link';
-import { PDFDocument } from 'pdf-lib';
 import { DocumentPreviewModal } from '@/components/DocumentPreviewModal';
 import { ImageScanStudio } from '@/components/ImageScanStudio';
 import {
   composeImagesToPdfBlob,
+  ImageFilterMode,
   ImageFitMode,
   ImageLayoutMode,
   readImageFileForStudio,
   ScannedImageItem,
 } from '@/lib/imagePdfBuilder';
+import {
+  convertDocumentFileToPdfBlob,
+  isConvertibleDocumentFile,
+  isStudioImageFile,
+  mergePdfFilesToBlob,
+  SUPPORTED_DOCUMENT_EXTENSIONS,
+} from '@/lib/documentPdfBuilder';
 import { ConsumablesStatus } from '@/lib/types';
 
 interface ShopData {
@@ -141,6 +148,7 @@ export function CustomerKioskView({
   const [scannedImages, setScannedImages] = useState<ScannedImageItem[]>([]);
   const [imageLayoutMode, setImageLayoutMode] = useState<ImageLayoutMode>('single_full');
   const [imageFitMode, setImageFitMode] = useState<ImageFitMode>('contain');
+  const [imageFilterMode, setImageFilterMode] = useState<ImageFilterMode>('original');
   const [imageScalePercent, setImageScalePercent] = useState<number>(95);
 
   // Web Audio chime helper for print completion
@@ -363,28 +371,28 @@ export function CustomerKioskView({
     const files = Array.from(fileList || []);
     if (files.length === 0) return;
 
-    const firstLower = files[0].name.toLowerCase();
-    const isSinglePdf =
-      files.length === 1 && (firstLower.endsWith('.pdf') || files[0].type === 'application/pdf');
+    const pdfFiles = files.filter(
+      (f) => f.name.toLowerCase().endsWith('.pdf') || f.type === 'application/pdf'
+    );
+    const docFiles = files.filter((f) => isConvertibleDocumentFile(f));
+    const legacyDocFile = files.find((f) => f.name.toLowerCase().endsWith('.doc'));
+    const imageFiles = files.filter((f) => isStudioImageFile(f));
 
-    if (isSinglePdf) {
-      const file = files[0];
-      if (file.size > 50 * 1024 * 1024) {
+    // 1. Handle 1 or more PDFs (merges multiple PDFs into a single print job automatically)
+    if (pdfFiles.length > 0 && pdfFiles.length === files.length) {
+      if (pdfFiles.some((f) => f.size > 50 * 1024 * 1024)) {
         alert('File exceeds 50MB limit.');
         return;
       }
       setIsUploading(true);
       try {
         setScannedImages([]);
-        const arrayBuf = await file.arrayBuffer();
-        let extractedPageCount = 1;
-        try {
-          const doc = await PDFDocument.load(arrayBuf, { ignoreEncryption: true });
-          extractedPageCount = Math.max(1, doc.getPageCount());
-        } catch {
-          extractedPageCount = 1;
+        const merged = await mergePdfFilesToBlob(pdfFiles);
+        if (merged.blob.size > 50 * 1024 * 1024) {
+          alert('Combined PDF exceeds 50MB limit.');
+          return;
         }
-        await uploadPdfBlob(new Blob([arrayBuf], { type: 'application/pdf' }), file.name, extractedPageCount);
+        await uploadPdfBlob(merged.blob, merged.fileName, merged.pageCount);
       } catch (err: unknown) {
         alert('Upload failed: ' + (err instanceof Error ? err.message : 'Unknown error'));
       } finally {
@@ -393,20 +401,39 @@ export function CustomerKioskView({
       return;
     }
 
-    // Handle 1 or more images / camera scans -> open or append to Scan & Collage Studio
-    const imageFiles = files.filter((f) => {
-      const lower = f.name.toLowerCase();
-      return (
-        f.type.startsWith('image/') ||
-        lower.endsWith('.jpg') ||
-        lower.endsWith('.jpeg') ||
-        lower.endsWith('.png') ||
-        lower.endsWith('.webp')
-      );
-    });
+    // 2. Handle Office / Spreadsheets / Text / Markdown / HTML / JSON / RTF documents
+    if (docFiles.length > 0) {
+      const targetDoc = docFiles[0];
+      if (targetDoc.size > 50 * 1024 * 1024) {
+        alert('File exceeds 50MB limit.');
+        return;
+      }
+      setIsUploading(true);
+      try {
+        setScannedImages([]);
+        const converted = await convertDocumentFileToPdfBlob(targetDoc);
+        if (converted.blob.size > 50 * 1024 * 1024) {
+          alert('Converted PDF exceeds 50MB limit.');
+          return;
+        }
+        await uploadPdfBlob(converted.blob, converted.fileName, converted.pageCount);
+      } catch (err: unknown) {
+        alert('Could not convert document: ' + (err instanceof Error ? err.message : 'Unknown error'));
+      } finally {
+        setIsUploading(false);
+      }
+      return;
+    }
 
+    // 3. Legacy binary .doc notice
+    if (legacyDocFile && imageFiles.length === 0) {
+      alert('Legacy .doc format is not supported in browser. Please save as .docx or .pdf and upload again.');
+      return;
+    }
+
+    // 4. Handle 1 or more images / HEIC / camera scans -> open or append to Scan & Collage Studio
     if (imageFiles.length === 0) {
-      alert('Unsupported file format. Please upload a PDF or JPG/PNG image.');
+      alert('Unsupported file format. Supported: PDF, DOCX, XLSX, CSV, TXT, MD, HTML, JSON, RTF, JPG, PNG, WEBP, HEIC.');
       return;
     }
 
@@ -430,7 +457,8 @@ export function CustomerKioskView({
         scannedImages,
         imageLayoutMode,
         imageFitMode,
-        imageScalePercent
+        imageScalePercent,
+        imageFilterMode
       );
       if (blob.size > 50 * 1024 * 1024) {
         alert('Combined PDF exceeds 50MB limit. Please remove a few high-res photos.');
@@ -829,12 +857,14 @@ export function CustomerKioskView({
                   images={scannedImages}
                   layoutMode={imageLayoutMode}
                   fitMode={imageFitMode}
+                  filterMode={imageFilterMode}
                   scalePercent={imageScalePercent}
                   isBuilding={isUploading}
                   onAddFiles={(files) => handleFilesSelected(files)}
                   onUpdateImages={setScannedImages}
                   onChangeLayout={setImageLayoutMode}
                   onChangeFit={setImageFitMode}
+                  onChangeFilter={setImageFilterMode}
                   onChangeScale={setImageScalePercent}
                   onConfirmBuildPdf={handleBuildAndUploadFromImages}
                   onClearAll={() => {
@@ -870,7 +900,7 @@ export function CustomerKioskView({
                   type="file"
                   multiple
                   className="hidden"
-                  accept=".pdf,.png,.jpg,.jpeg,.webp,image/*"
+                  accept={`${SUPPORTED_DOCUMENT_EXTENSIONS},image/*`}
                   onChange={(e) => {
                     if (e.target.files && e.target.files.length > 0) {
                       handleFilesSelected(e.target.files);
@@ -913,10 +943,12 @@ export function CustomerKioskView({
                 </p>
 
                 {/* File Badges */}
-                <div className="flex items-center gap-1.5 sm:gap-2 mb-6">
-                  <span className="text-[10px] sm:text-xs bg-stone-100 text-stone-600 font-mono px-2.5 py-0.5 rounded border border-stone-200 font-semibold">PDF</span>
-                  <span className="text-[10px] sm:text-xs bg-stone-100 text-stone-600 font-mono px-2.5 py-0.5 rounded border border-stone-200 font-semibold">JPG</span>
-                  <span className="text-[10px] sm:text-xs bg-stone-100 text-stone-600 font-mono px-2.5 py-0.5 rounded border border-stone-200 font-semibold">PNG</span>
+                <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 mb-6 max-w-md">
+                  <span className="text-[10px] sm:text-xs bg-stone-100 text-stone-600 font-mono px-2 py-0.5 rounded border border-stone-200 font-semibold">PDF</span>
+                  <span className="text-[10px] sm:text-xs bg-stone-100 text-stone-600 font-mono px-2 py-0.5 rounded border border-stone-200 font-semibold">DOCX</span>
+                  <span className="text-[10px] sm:text-xs bg-stone-100 text-stone-600 font-mono px-2 py-0.5 rounded border border-stone-200 font-semibold">XLSX / CSV</span>
+                  <span className="text-[10px] sm:text-xs bg-stone-100 text-stone-600 font-mono px-2 py-0.5 rounded border border-stone-200 font-semibold">TXT / MD</span>
+                  <span className="text-[10px] sm:text-xs bg-stone-100 text-stone-600 font-mono px-2 py-0.5 rounded border border-stone-200 font-semibold">JPG / PNG / HEIC</span>
                   <span className="text-[10px] sm:text-xs text-stone-500 font-medium">Up to 50MB</span>
                 </div>
 

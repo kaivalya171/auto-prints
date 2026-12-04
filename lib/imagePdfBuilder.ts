@@ -1,13 +1,19 @@
 import { PDFDocument } from 'pdf-lib';
+import { normalizeImageFileIfHeic } from './documentPdfBuilder';
 
 export type ImageLayoutMode =
   | 'single_full'
   | 'id_card_dual'
   | 'collage_2up'
+  | 'collage_2up_landscape'
   | 'collage_4up'
-  | 'passport_grid';
+  | 'collage_6up'
+  | 'collage_9up'
+  | 'passport_grid'
+  | 'stamp_grid';
 
 export type ImageFitMode = 'contain' | 'cover';
+export type ImageFilterMode = 'original' | 'scan_bw' | 'high_contrast';
 
 export interface ScannedImageItem {
   id: string;
@@ -25,7 +31,8 @@ const PAGE_MARGIN = 28;
 /**
  * Loads a File into a normalized dataUrl + natural dimensions (handling browser EXIF orientation).
  */
-export function readImageFileForStudio(file: File): Promise<ScannedImageItem> {
+export async function readImageFileForStudio(rawFile: File): Promise<ScannedImageItem> {
+  const file = await normalizeImageFileIfHeic(rawFile);
   return new Promise((resolve, reject) => {
     const objectUrl = URL.createObjectURL(file);
     const img = new Image();
@@ -70,14 +77,42 @@ export function readImageFileForStudio(file: File): Promise<ScannedImageItem> {
   });
 }
 
+function applyCanvasScanFilter(canvas: HTMLCanvasElement, filterMode: ImageFilterMode) {
+  if (filterMode === 'original') return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const data = imgData.data;
+
+  if (filterMode === 'scan_bw') {
+    for (let i = 0; i < data.length; i += 4) {
+      const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+      // Push light paper backgrounds to pure white, darken ink/text cleanly
+      const stretched = Math.min(255, Math.max(0, (lum - 55) * (255 / 145)));
+      data[i] = stretched;
+      data[i + 1] = stretched;
+      data[i + 2] = stretched;
+    }
+  } else if (filterMode === 'high_contrast') {
+    for (let i = 0; i < data.length; i += 4) {
+      data[i] = Math.min(255, Math.max(0, (data[i] - 25) * 1.24));
+      data[i + 1] = Math.min(255, Math.max(0, (data[i + 1] - 25) * 1.24));
+      data[i + 2] = Math.min(255, Math.max(0, (data[i + 2] - 25) * 1.24));
+    }
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+}
+
 /**
- * Renders a ScannedImageItem onto a temporary canvas with rotation & optional cover-crop,
- * returning raw JPEG Uint8Array bytes ready for pdf-lib embedding.
+ * Renders a ScannedImageItem onto a temporary canvas with rotation, optional cover-crop,
+ * and optional document scan filter, returning raw JPEG Uint8Array bytes ready for pdf-lib embedding.
  */
 function renderImageToJpegBytes(
   item: ScannedImageItem,
   targetBoxAspect?: number,
-  fitMode: ImageFitMode = 'contain'
+  fitMode: ImageFitMode = 'contain',
+  filterMode: ImageFilterMode = 'original'
 ): Promise<{ bytes: Uint8Array; width: number; height: number }> {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -126,6 +161,8 @@ function renderImageToJpegBytes(
           finalCanvas = cropCanvas;
         }
 
+        applyCanvasScanFilter(finalCanvas, filterMode);
+
         const dataUrl = finalCanvas.toDataURL('image/jpeg', 0.9);
         const base64 = dataUrl.split(',')[1];
         const binStr = atob(base64);
@@ -165,21 +202,30 @@ function drawInSlot(
 
 export function estimatePdfPageCount(imageCount: number, layoutMode: ImageLayoutMode): number {
   if (imageCount <= 0) return 0;
-  if (layoutMode === 'id_card_dual' || layoutMode === 'collage_2up') return Math.ceil(imageCount / 2);
+  if (
+    layoutMode === 'id_card_dual' ||
+    layoutMode === 'collage_2up' ||
+    layoutMode === 'collage_2up_landscape'
+  ) {
+    return Math.ceil(imageCount / 2);
+  }
   if (layoutMode === 'collage_4up') return Math.ceil(imageCount / 4);
-  if (layoutMode === 'passport_grid') return Math.max(1, imageCount); // 1 sheet of 6 passport photos per source image
+  if (layoutMode === 'collage_6up') return Math.ceil(imageCount / 6);
+  if (layoutMode === 'collage_9up') return Math.ceil(imageCount / 9);
+  if (layoutMode === 'passport_grid' || layoutMode === 'stamp_grid') return Math.max(1, imageCount);
   return imageCount;
 }
 
 /**
  * Builds a print-ready A4 PDF Blob from scanned/uploaded images according to the
- * customer's chosen document layout, fit mode, and scale percentage.
+ * customer's chosen document layout, fit mode, filter, and scale percentage.
  */
 export async function composeImagesToPdfBlob(
   images: ScannedImageItem[],
   layoutMode: ImageLayoutMode,
   fitMode: ImageFitMode,
-  scalePercent: number
+  scalePercent: number,
+  filterMode: ImageFilterMode = 'original'
 ): Promise<{ blob: Blob; pageCount: number }> {
   const pdfDoc = await PDFDocument.create();
   const clampedScale = Math.max(0.3, Math.min(1.0, scalePercent / 100));
@@ -190,13 +236,11 @@ export async function composeImagesToPdfBlob(
     for (const item of images) {
       const page = pdfDoc.addPage([A4_W, A4_H]);
       const slotAspect = fitMode === 'cover' ? contentW / contentH : undefined;
-      const { bytes } = await renderImageToJpegBytes(item, slotAspect, fitMode);
+      const { bytes } = await renderImageToJpegBytes(item, slotAspect, fitMode, filterMode);
       const embedded = await pdfDoc.embedJpg(bytes);
       drawInSlot(page, embedded, PAGE_MARGIN, PAGE_MARGIN, contentW, contentH, clampedScale);
     }
   } else if (layoutMode === 'id_card_dual') {
-    // Standard Indian ID Card (Aadhaar / PAN / Voter ID): ~85.6mm x 54mm (~243pt x 153pt)
-    // Placed neatly stacked in top-half center of A4 (2 images per sheet), adjustable with scalePercent
     const cardW = 300;
     const cardH = 190;
     const gap = 28;
@@ -211,7 +255,7 @@ export async function composeImagesToPdfBlob(
       const positions = [topY, bottomY];
       for (let idx = 0; idx < pair.length; idx++) {
         const slotAspect = fitMode === 'cover' ? cardW / cardH : undefined;
-        const { bytes } = await renderImageToJpegBytes(pair[idx], slotAspect, fitMode);
+        const { bytes } = await renderImageToJpegBytes(pair[idx], slotAspect, fitMode, filterMode);
         const embedded = await pdfDoc.embedJpg(bytes);
         drawInSlot(page, embedded, slotX, positions[idx], cardW, cardH, clampedScale);
       }
@@ -226,44 +270,65 @@ export async function composeImagesToPdfBlob(
       for (let idx = 0; idx < pair.length; idx++) {
         const slotY = idx === 0 ? PAGE_MARGIN + slotH + gap : PAGE_MARGIN;
         const slotAspect = fitMode === 'cover' ? slotW / slotH : undefined;
-        const { bytes } = await renderImageToJpegBytes(pair[idx], slotAspect, fitMode);
+        const { bytes } = await renderImageToJpegBytes(pair[idx], slotAspect, fitMode, filterMode);
         const embedded = await pdfDoc.embedJpg(bytes);
         drawInSlot(page, embedded, PAGE_MARGIN, slotY, slotW, slotH, clampedScale);
       }
     }
-  } else if (layoutMode === 'collage_4up') {
-    const gap = 16;
-    const slotW = (contentW - gap) / 2;
-    const slotH = (contentH - gap) / 2;
-    for (let i = 0; i < images.length; i += 4) {
-      const page = pdfDoc.addPage([A4_W, A4_H]);
-      const quad = images.slice(i, i + 4);
-      for (let idx = 0; idx < quad.length; idx++) {
-        const col = idx % 2;
-        const row = Math.floor(idx / 2); // 0 = top, 1 = bottom
-        const slotX = PAGE_MARGIN + col * (slotW + gap);
-        const slotY = row === 0 ? PAGE_MARGIN + slotH + gap : PAGE_MARGIN;
+  } else if (layoutMode === 'collage_2up_landscape') {
+    const landW = A4_H;
+    const landH = A4_W;
+    const gap = 18;
+    const slotW = (landW - PAGE_MARGIN * 2 - gap) / 2;
+    const slotH = landH - PAGE_MARGIN * 2;
+    for (let i = 0; i < images.length; i += 2) {
+      const page = pdfDoc.addPage([landW, landH]);
+      const pair = images.slice(i, i + 2);
+      for (let idx = 0; idx < pair.length; idx++) {
+        const slotX = PAGE_MARGIN + idx * (slotW + gap);
         const slotAspect = fitMode === 'cover' ? slotW / slotH : undefined;
-        const { bytes } = await renderImageToJpegBytes(quad[idx], slotAspect, fitMode);
+        const { bytes } = await renderImageToJpegBytes(pair[idx], slotAspect, fitMode, filterMode);
+        const embedded = await pdfDoc.embedJpg(bytes);
+        drawInSlot(page, embedded, slotX, PAGE_MARGIN, slotW, slotH, clampedScale);
+      }
+    }
+  } else if (layoutMode === 'collage_4up' || layoutMode === 'collage_6up' || layoutMode === 'collage_9up') {
+    const cols = layoutMode === 'collage_9up' ? 3 : 2;
+    const rows = layoutMode === 'collage_4up' ? 2 : 3;
+    const perSheet = cols * rows;
+    const gap = 14;
+    const slotW = (contentW - gap * (cols - 1)) / cols;
+    const slotH = (contentH - gap * (rows - 1)) / rows;
+
+    for (let i = 0; i < images.length; i += perSheet) {
+      const page = pdfDoc.addPage([A4_W, A4_H]);
+      const slice = images.slice(i, i + perSheet);
+      for (let idx = 0; idx < slice.length; idx++) {
+        const col = idx % cols;
+        const row = Math.floor(idx / cols);
+        const slotX = PAGE_MARGIN + col * (slotW + gap);
+        const slotY = PAGE_MARGIN + (rows - 1 - row) * (slotH + gap);
+        const slotAspect = fitMode === 'cover' ? slotW / slotH : undefined;
+        const { bytes } = await renderImageToJpegBytes(slice[idx], slotAspect, fitMode, filterMode);
         const embedded = await pdfDoc.embedJpg(bytes);
         drawInSlot(page, embedded, slotX, slotY, slotW, slotH, clampedScale);
       }
     }
-  } else if (layoutMode === 'passport_grid') {
-    // 8 passport photos (2 rows x 4 cols, 35mm x 45mm ~ 99pt x 128pt) per source photo
-    const photoW = 108;
-    const photoH = 136;
-    const gapX = 24;
-    const gapY = 24;
+  } else if (layoutMode === 'passport_grid' || layoutMode === 'stamp_grid') {
+    const isStamp = layoutMode === 'stamp_grid';
+    const photoW = isStamp ? 96 : 108;
+    const photoH = isStamp ? 120 : 136;
+    const gapX = isStamp ? 20 : 24;
+    const gapY = isStamp ? 22 : 24;
     const cols = 4;
-    const rows = 2;
+    const rows = isStamp ? 4 : 2;
     const gridW = cols * photoW + (cols - 1) * gapX;
     const startX = (A4_W - gridW) / 2;
-    const topStartY = A4_H - PAGE_MARGIN - 40 - photoH;
+    const topStartY = A4_H - PAGE_MARGIN - (isStamp ? 30 : 40) - photoH;
 
     for (const item of images) {
       const page = pdfDoc.addPage([A4_W, A4_H]);
-      const { bytes } = await renderImageToJpegBytes(item, photoW / photoH, 'cover');
+      const { bytes } = await renderImageToJpegBytes(item, photoW / photoH, 'cover', filterMode);
       const embedded = await pdfDoc.embedJpg(bytes);
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {

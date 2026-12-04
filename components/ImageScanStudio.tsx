@@ -12,12 +12,16 @@ import {
   CreditCard,
   FileImage,
   Grid2x2,
+  Grid3x3,
+  BookOpen,
   Users,
   Maximize2,
   RefreshCw,
+  Sparkles,
 } from 'lucide-react';
 import {
   estimatePdfPageCount,
+  ImageFilterMode,
   ImageFitMode,
   ImageLayoutMode,
   ScannedImageItem,
@@ -27,12 +31,14 @@ interface ImageScanStudioProps {
   images: ScannedImageItem[];
   layoutMode: ImageLayoutMode;
   fitMode: ImageFitMode;
+  filterMode: ImageFilterMode;
   scalePercent: number;
   isBuilding: boolean;
   onAddFiles: (files: FileList) => void;
   onUpdateImages: (next: ScannedImageItem[]) => void;
   onChangeLayout: (mode: ImageLayoutMode) => void;
   onChangeFit: (fit: ImageFitMode) => void;
+  onChangeFilter: (filter: ImageFilterMode) => void;
   onChangeScale: (pct: number) => void;
   onConfirmBuildPdf: () => void;
   onClearAll: () => void;
@@ -46,21 +52,27 @@ const LAYOUT_OPTIONS: Array<{
 }> = [
   { id: 'single_full', label: 'Full Page', desc: '1 per A4 sheet', icon: FileImage },
   { id: 'id_card_dual', label: 'ID Card (F+B)', desc: 'Aadhaar / PAN on 1 sheet', icon: CreditCard },
-  { id: 'collage_2up', label: '2-Up Collage', desc: '2 photos per sheet', icon: LayoutGrid },
-  { id: 'collage_4up', label: '4-Up Collage', desc: '4 photos (2×2 grid)', icon: Grid2x2 },
+  { id: 'collage_2up', label: '2-Up Portrait', desc: '2 stacked per sheet', icon: LayoutGrid },
+  { id: 'collage_2up_landscape', label: 'Book / Slides', desc: '2 side-by-side landscape', icon: BookOpen },
+  { id: 'collage_4up', label: '4-Up Collage', desc: '2×2 grid per sheet', icon: Grid2x2 },
+  { id: 'collage_6up', label: '6-Up Collage', desc: '2×3 grid per sheet', icon: Grid3x3 },
+  { id: 'collage_9up', label: '9-Up Grid', desc: '3×3 photos per sheet', icon: Grid3x3 },
   { id: 'passport_grid', label: 'Passport Grid', desc: '8 copies per sheet', icon: Users },
+  { id: 'stamp_grid', label: 'Mini Stamp Grid', desc: '16 copies per sheet', icon: Users },
 ];
 
 export function ImageScanStudio({
   images,
   layoutMode,
   fitMode,
+  filterMode,
   scalePercent,
   isBuilding,
   onAddFiles,
   onUpdateImages,
   onChangeLayout,
   onChangeFit,
+  onChangeFilter,
   onChangeScale,
   onConfirmBuildPdf,
   onClearAll,
@@ -100,11 +112,17 @@ export function ImageScanStudio({
 
   // Compute images shown on the currently previewed A4 sheet
   const getImagesForPreviewSheet = (): ScannedImageItem[] => {
-    if (layoutMode === 'id_card_dual' || layoutMode === 'collage_2up') {
+    if (layoutMode === 'id_card_dual' || layoutMode === 'collage_2up' || layoutMode === 'collage_2up_landscape') {
       return images.slice(safeSheetIdx * 2, safeSheetIdx * 2 + 2);
     }
     if (layoutMode === 'collage_4up') {
       return images.slice(safeSheetIdx * 4, safeSheetIdx * 4 + 4);
+    }
+    if (layoutMode === 'collage_6up') {
+      return images.slice(safeSheetIdx * 6, safeSheetIdx * 6 + 6);
+    }
+    if (layoutMode === 'collage_9up') {
+      return images.slice(safeSheetIdx * 9, safeSheetIdx * 9 + 9);
     }
     const single = images[safeSheetIdx] || images[0];
     return single ? [single] : [];
@@ -112,6 +130,12 @@ export function ImageScanStudio({
 
   const sheetImages = getImagesForPreviewSheet();
   const objFitClass = fitMode === 'cover' ? 'object-cover' : 'object-contain';
+  const previewCssFilter =
+    filterMode === 'scan_bw'
+      ? 'grayscale(100%) contrast(155%) brightness(112%)'
+      : filterMode === 'high_contrast'
+      ? 'contrast(124%) brightness(106%)'
+      : undefined;
 
   return (
     <div className="bg-white border border-stone-200 rounded-2xl p-4 sm:p-6 shadow-sm flex flex-col gap-5">
@@ -120,7 +144,7 @@ export function ImageScanStudio({
         id="studio-gallery-input"
         type="file"
         multiple
-        accept="image/*,.png,.jpg,.jpeg,.webp"
+        accept="image/*,.png,.jpg,.jpeg,.webp,.heic,.heif,.bmp,.gif,.avif"
         className="hidden"
         onChange={(e) => {
           if (e.target.files && e.target.files.length > 0) {
@@ -358,6 +382,33 @@ export function ImageScanStudio({
                 </button>
               </div>
             </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-stone-200/80">
+              <span className="text-[11px] font-semibold text-stone-600 flex items-center gap-1">
+                <Sparkles className="w-3.5 h-3.5 text-orange-600" />
+                Document Clarity Filter:
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { id: 'original' as const, label: 'Original' },
+                  { id: 'scan_bw' as const, label: 'Doc Scan B&W' },
+                  { id: 'high_contrast' as const, label: 'Crisp Color' },
+                ].map((flt) => (
+                  <button
+                    key={flt.id}
+                    type="button"
+                    onClick={() => onChangeFilter(flt.id)}
+                    className={`text-[11px] font-bold px-2.5 py-1 rounded-lg border ${
+                      filterMode === flt.id
+                        ? 'bg-orange-600 text-white border-orange-600'
+                        : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-100'
+                    }`}
+                  >
+                    {flt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         </div>
 
@@ -365,14 +416,22 @@ export function ImageScanStudio({
         <div className="lg:col-span-5 flex flex-col gap-3">
           <div className="bg-stone-100/80 border border-stone-200 rounded-2xl p-4 flex flex-col items-center">
             <div className="flex items-center justify-between w-full mb-2 text-[11px] font-bold text-stone-600">
-              <span>Live Print Sheet Preview (A4)</span>
+              <span>
+                Live Print Preview ({layoutMode === 'collage_2up_landscape' ? 'A4 Landscape' : 'A4 Portrait'})
+              </span>
               <span className="text-orange-600">
                 Sheet {safeSheetIdx + 1} of {totalSheets}
               </span>
             </div>
 
             {/* Simulated A4 Paper */}
-            <div className="w-52 sm:w-56 aspect-[1/1.414] bg-white rounded-md shadow-md border border-stone-300 p-2.5 flex items-center justify-center overflow-hidden">
+            <div
+              className={`bg-white rounded-md shadow-md border border-stone-300 p-2.5 flex items-center justify-center overflow-hidden ${
+                layoutMode === 'collage_2up_landscape'
+                  ? 'w-64 sm:w-72 aspect-[1.414/1]'
+                  : 'w-52 sm:w-56 aspect-[1/1.414]'
+              }`}
+            >
               {layoutMode === 'single_full' && sheetImages[0] && (
                 <div className="w-full h-full flex items-center justify-center">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -384,6 +443,7 @@ export function ImageScanStudio({
                       width: `${scalePercent}%`,
                       height: `${scalePercent}%`,
                       transform: `rotate(${sheetImages[0].rotationDeg}deg)`,
+                      filter: previewCssFilter,
                     }}
                   />
                 </div>
@@ -405,6 +465,7 @@ export function ImageScanStudio({
                           width: `${scalePercent}%`,
                           height: `${scalePercent}%`,
                           transform: `rotate(${imgItem.rotationDeg}deg)`,
+                          filter: previewCssFilter,
                         }}
                       />
                     </div>
@@ -428,6 +489,7 @@ export function ImageScanStudio({
                           width: `${scalePercent}%`,
                           height: `${scalePercent}%`,
                           transform: `rotate(${imgItem.rotationDeg}deg)`,
+                          filter: previewCssFilter,
                         }}
                       />
                     </div>
@@ -435,8 +497,8 @@ export function ImageScanStudio({
                 </div>
               )}
 
-              {layoutMode === 'collage_4up' && (
-                <div className="w-full h-full grid grid-cols-2 grid-rows-2 gap-1.5">
+              {layoutMode === 'collage_2up_landscape' && (
+                <div className="w-full h-full grid grid-cols-2 gap-2">
                   {sheetImages.map((imgItem) => (
                     <div
                       key={imgItem.id}
@@ -451,6 +513,7 @@ export function ImageScanStudio({
                           width: `${scalePercent}%`,
                           height: `${scalePercent}%`,
                           transform: `rotate(${imgItem.rotationDeg}deg)`,
+                          filter: previewCssFilter,
                         }}
                       />
                     </div>
@@ -458,9 +521,41 @@ export function ImageScanStudio({
                 </div>
               )}
 
-              {layoutMode === 'passport_grid' && sheetImages[0] && (
-                <div className="w-full grid grid-cols-4 gap-1.5 pt-2 self-start">
-                  {Array.from({ length: 8 }).map((_, idx) => (
+              {(layoutMode === 'collage_4up' || layoutMode === 'collage_6up' || layoutMode === 'collage_9up') && (
+                <div
+                  className={`w-full h-full grid gap-1.5 ${
+                    layoutMode === 'collage_9up'
+                      ? 'grid-cols-3 grid-rows-3'
+                      : layoutMode === 'collage_6up'
+                      ? 'grid-cols-2 grid-rows-3'
+                      : 'grid-cols-2 grid-rows-2'
+                  }`}
+                >
+                  {sheetImages.map((imgItem) => (
+                    <div
+                      key={imgItem.id}
+                      className="w-full h-full border border-stone-100 rounded flex items-center justify-center overflow-hidden"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={imgItem.dataUrl}
+                        alt={imgItem.name}
+                        className={objFitClass}
+                        style={{
+                          width: `${scalePercent}%`,
+                          height: `${scalePercent}%`,
+                          transform: `rotate(${imgItem.rotationDeg}deg)`,
+                          filter: previewCssFilter,
+                        }}
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {(layoutMode === 'passport_grid' || layoutMode === 'stamp_grid') && sheetImages[0] && (
+                <div className="w-full grid grid-cols-4 gap-1.5 pt-1 self-start">
+                  {Array.from({ length: layoutMode === 'stamp_grid' ? 16 : 8 }).map((_, idx) => (
                     <div
                       key={idx}
                       className="aspect-[35/45] border border-stone-200 flex items-center justify-center overflow-hidden bg-stone-50"
@@ -468,12 +563,13 @@ export function ImageScanStudio({
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={sheetImages[0].dataUrl}
-                        alt="Passport"
+                        alt="Grid photo"
                         className="object-cover"
                         style={{
                           width: `${scalePercent}%`,
                           height: `${scalePercent}%`,
                           transform: `rotate(${sheetImages[0].rotationDeg}deg)`,
+                          filter: previewCssFilter,
                         }}
                       />
                     </div>
