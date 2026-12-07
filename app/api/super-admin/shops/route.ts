@@ -11,7 +11,7 @@ import {
   isSuperAdminRequest,
   sanitizeShopForAdmin,
 } from '@/lib/auth';
-import { PlanTier } from '@/lib/types';
+import { PlanTier, UpiGatewayProvider } from '@/lib/types';
 
 function slugifyName(name: string): string {
   const base = name
@@ -101,8 +101,26 @@ export async function POST(req: NextRequest) {
 
     const plainPassword = String(body.password || '').trim() || generatePlainPassword();
     const qrCodeId = generateQrCodeId();
-    const planTier: PlanTier = body.planTier === 'pro_soundbox' ? 'pro_soundbox' : 'basic';
-    const soundboxEnabled = body.soundboxEnabled !== undefined ? Boolean(body.soundboxEnabled) : planTier === 'pro_soundbox';
+    const VALID_PROVIDERS: UpiGatewayProvider[] = [
+      'direct_upi',
+      'notification_listener',
+      'phonepe_pg',
+      'paytm_business',
+      'upi_gateway_remote',
+      'cash',
+    ];
+    const requestedProvider = VALID_PROVIDERS.includes(body.paymentProvider)
+      ? (body.paymentProvider as UpiGatewayProvider)
+      : undefined;
+    const soundboxEnabled =
+      requestedProvider !== undefined
+        ? requestedProvider === 'notification_listener'
+        : body.soundboxEnabled !== undefined
+        ? Boolean(body.soundboxEnabled)
+        : body.planTier === 'pro_soundbox';
+    const planTier: PlanTier = soundboxEnabled ? 'pro_soundbox' : 'basic';
+    const finalProvider: UpiGatewayProvider =
+      requestedProvider || (soundboxEnabled ? 'notification_listener' : 'direct_upi');
 
     const notificationSecret = soundboxEnabled
       ? `sbx_${crypto.randomBytes(12).toString('hex')}`
@@ -120,15 +138,16 @@ export async function POST(req: NextRequest) {
         colorPerPage: Number(body.colorPerPage ?? 10),
         duplexExtra: Number(body.duplexExtra ?? 0),
       },
-      upiGateway: soundboxEnabled
-        ? {
-            provider: 'notification_listener',
-            notificationSecret,
-            enableUniquePaiseOffset: true,
-          }
-        : {
-            provider: 'direct_upi',
-          },
+      upiGateway:
+        finalProvider === 'notification_listener'
+          ? {
+              provider: 'notification_listener',
+              notificationSecret,
+              enableUniquePaiseOffset: true,
+            }
+          : {
+              provider: finalProvider,
+            },
       loginId,
       passwordHash: hashPassword(plainPassword),
       qrCodeId,
@@ -280,26 +299,47 @@ export async function PATCH(req: NextRequest) {
       updates.passwordHash = hashPassword(String(body.newPassword).trim());
     }
 
-    if (body.planTier !== undefined || body.soundboxEnabled !== undefined) {
+    if (body.paymentProvider !== undefined || body.planTier !== undefined || body.soundboxEnabled !== undefined) {
+      const VALID_PROVIDERS: UpiGatewayProvider[] = [
+        'direct_upi',
+        'notification_listener',
+        'phonepe_pg',
+        'paytm_business',
+        'upi_gateway_remote',
+        'cash',
+      ];
+      const requestedProvider = VALID_PROVIDERS.includes(body.paymentProvider)
+        ? (body.paymentProvider as UpiGatewayProvider)
+        : undefined;
       const nextSoundbox =
-        body.soundboxEnabled !== undefined
+        requestedProvider !== undefined
+          ? requestedProvider === 'notification_listener'
+          : body.soundboxEnabled !== undefined
           ? Boolean(body.soundboxEnabled)
           : body.planTier === 'pro_soundbox';
       const nextPlan: PlanTier = nextSoundbox ? 'pro_soundbox' : 'basic';
       updates.planTier = nextPlan;
       updates.soundboxEnabled = nextSoundbox;
       const currentGw = shop.upiGateway || { provider: 'direct_upi' };
-      updates.upiGateway = nextSoundbox
-        ? {
-            ...currentGw,
-            provider: 'notification_listener',
-            notificationSecret: currentGw.notificationSecret || `sbx_${crypto.randomBytes(12).toString('hex')}`,
-            enableUniquePaiseOffset: true,
-          }
-        : {
-            ...currentGw,
-            provider: currentGw.provider === 'notification_listener' ? 'direct_upi' : currentGw.provider,
-          };
+      const finalProvider: UpiGatewayProvider =
+        requestedProvider ||
+        (nextSoundbox
+          ? 'notification_listener'
+          : currentGw.provider === 'notification_listener'
+          ? 'direct_upi'
+          : currentGw.provider);
+      updates.upiGateway =
+        finalProvider === 'notification_listener'
+          ? {
+              ...currentGw,
+              provider: 'notification_listener',
+              notificationSecret: currentGw.notificationSecret || `sbx_${crypto.randomBytes(12).toString('hex')}`,
+              enableUniquePaiseOffset: true,
+            }
+          : {
+              ...currentGw,
+              provider: finalProvider,
+            };
     }
 
     const updated = await db.updateShop(shop.slug, updates);

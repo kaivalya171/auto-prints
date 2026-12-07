@@ -43,6 +43,7 @@ interface AdminShopRow {
   subscriptionStatus: 'active' | 'suspended';
   planTier: 'basic' | 'pro_soundbox';
   soundboxEnabled: boolean;
+  upiGateway?: { provider?: string };
   isOpen?: boolean;
   isDeviceLocked: boolean;
   boundDeviceName?: string | null;
@@ -88,7 +89,7 @@ export default function SuperAdminPage() {
   const [formPhone, setFormPhone] = useState('');
   const [formLocation, setFormLocation] = useState('');
   const [formUpi, setFormUpi] = useState('');
-  const [formPlan, setFormPlan] = useState<'basic' | 'pro_soundbox'>('pro_soundbox');
+  const [formPaymentProvider, setFormPaymentProvider] = useState('notification_listener');
   const [formBwRate, setFormBwRate] = useState('2');
   const [formColorRate, setFormColorRate] = useState('10');
   const [formCustomLogin, setFormCustomLogin] = useState('');
@@ -113,7 +114,7 @@ export default function SuperAdminPage() {
   const [editBwRate, setEditBwRate] = useState('2');
   const [editColorRate, setEditColorRate] = useState('10');
   const [editDuplexExtra, setEditDuplexExtra] = useState('0');
-  const [editPlan, setEditPlan] = useState<'basic' | 'pro_soundbox'>('pro_soundbox');
+  const [editPaymentProvider, setEditPaymentProvider] = useState('notification_listener');
   const [editIsOpen, setEditIsOpen] = useState(true);
   const [editLoginId, setEditLoginId] = useState('');
   const [editNewPassword, setEditNewPassword] = useState('');
@@ -136,7 +137,9 @@ export default function SuperAdminPage() {
     setEditBwRate(String(shop.pricing?.bwPerPage ?? 2));
     setEditColorRate(String(shop.pricing?.colorPerPage ?? 10));
     setEditDuplexExtra(String(shop.pricing?.duplexExtra ?? 0));
-    setEditPlan(shop.soundboxEnabled ? 'pro_soundbox' : 'basic');
+    setEditPaymentProvider(
+      shop.upiGateway?.provider || (shop.soundboxEnabled ? 'notification_listener' : 'direct_upi')
+    );
     setEditIsOpen(shop.isOpen !== false);
     setEditLoginId(shop.loginId || '');
     setEditNewPassword('');
@@ -165,8 +168,9 @@ export default function SuperAdminPage() {
             colorPerPage: Number(editColorRate || 10),
             duplexExtra: Number(editDuplexExtra || 0),
           },
-          planTier: editPlan,
-          soundboxEnabled: editPlan === 'pro_soundbox',
+          planTier: editPaymentProvider === 'notification_listener' ? 'pro_soundbox' : 'basic',
+          soundboxEnabled: editPaymentProvider === 'notification_listener',
+          paymentProvider: editPaymentProvider,
           isOpen: editIsOpen,
           loginId: editLoginId.trim(),
           newPassword: editNewPassword.trim() || undefined,
@@ -256,8 +260,9 @@ export default function SuperAdminPage() {
           phone: formPhone,
           location: formLocation,
           upiId: formUpi,
-          planTier: formPlan,
-          soundboxEnabled: formPlan === 'pro_soundbox',
+          planTier: formPaymentProvider === 'notification_listener' ? 'pro_soundbox' : 'basic',
+          soundboxEnabled: formPaymentProvider === 'notification_listener',
+          paymentProvider: formPaymentProvider,
           bwPerPage: Number(formBwRate || 2),
           colorPerPage: Number(formColorRate || 10),
           loginId: formCustomLogin || undefined,
@@ -561,14 +566,18 @@ export default function SuperAdminPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-stone-700 mb-1">Subscription Plan</label>
+                <label className="block text-xs font-bold text-stone-700 mb-1">Payment Method / Plan</label>
                 <select
-                  value={formPlan}
-                  onChange={(e) => setFormPlan(e.target.value as 'basic' | 'pro_soundbox')}
+                  value={formPaymentProvider}
+                  onChange={(e) => setFormPaymentProvider(e.target.value)}
                   className="w-full bg-[#FAF8F5] border border-stone-300 rounded-xl px-3 py-2 text-sm"
                 >
-                  <option value="pro_soundbox">Pro + Soundbox Auto-Verify Add-On</option>
-                  <option value="basic">Basic Plan (Direct UPI + UTR Review)</option>
+                  <option value="notification_listener">Soundbox / Notification Auto-Verify (Pro)</option>
+                  <option value="direct_upi">Direct UPI QR + 12-Digit UTR Review</option>
+                  <option value="cash">Cash Only at Counter (No Online UPI)</option>
+                  <option value="phonepe_pg">PhonePe Payment Gateway v2</option>
+                  <option value="paytm_business">Paytm for Business (MID)</option>
+                  <option value="upi_gateway_remote">Self-Hosted UPI Gateway API</option>
                 </select>
               </div>
 
@@ -1021,14 +1030,18 @@ export default function SuperAdminPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-stone-700 mb-1">Subscription Plan</label>
+                <label className="block text-xs font-bold text-stone-700 mb-1">Payment Method / Plan</label>
                 <select
-                  value={editPlan}
-                  onChange={(e) => setEditPlan(e.target.value as 'basic' | 'pro_soundbox')}
+                  value={editPaymentProvider}
+                  onChange={(e) => setEditPaymentProvider(e.target.value)}
                   className="w-full bg-[#FAF8F5] border border-stone-300 rounded-xl px-3 py-2 text-sm"
                 >
-                  <option value="pro_soundbox">Pro + Soundbox Auto-Verify Add-On</option>
-                  <option value="basic">Basic Plan (Direct UPI + UTR Review)</option>
+                  <option value="notification_listener">Soundbox / Notification Auto-Verify (Pro)</option>
+                  <option value="direct_upi">Direct UPI QR + 12-Digit UTR Review</option>
+                  <option value="cash">Cash Only at Counter (No Online UPI)</option>
+                  <option value="phonepe_pg">PhonePe Payment Gateway v2</option>
+                  <option value="paytm_business">Paytm for Business (MID)</option>
+                  <option value="upi_gateway_remote">Self-Hosted UPI Gateway API</option>
                 </select>
               </div>
 

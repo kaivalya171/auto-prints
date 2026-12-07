@@ -164,6 +164,8 @@ export function sanitizeShopForPublic(shop: Shop) {
     printerName: shop.printerName,
     subscriptionStatus: shop.subscriptionStatus || 'active',
     soundboxEnabled: shop.soundboxEnabled ?? shop.upiGateway?.provider === 'notification_listener',
+    paymentProvider:
+      shop.upiGateway?.provider || (shop.soundboxEnabled ? 'notification_listener' : 'direct_upi'),
   };
 }
 

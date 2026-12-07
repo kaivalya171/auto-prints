@@ -45,7 +45,7 @@ import {
   mergePdfFilesToBlob,
   SUPPORTED_DOCUMENT_EXTENSIONS,
 } from '@/lib/documentPdfBuilder';
-import { ConsumablesStatus } from '@/lib/types';
+import { ConsumablesStatus, UpiGatewayProvider } from '@/lib/types';
 
 interface ShopData {
   id: string;
@@ -62,6 +62,7 @@ interface ShopData {
   bulkDiscountThreshold?: number;
   bulkDiscountPercent?: number;
   printerName: string;
+  paymentProvider?: UpiGatewayProvider;
 }
 
 interface UploadedFileInfo {
@@ -1675,10 +1676,10 @@ export function CustomerKioskView({
                 </div>
               </div>
 
-              {/* Simplified Two-Choice Payment Section (Online UPI OR Cash at Counter) */}
+              {/* Simplified Two-Choice Payment Section (Online UPI OR Cash Only at Counter) */}
               <div className="flex flex-col gap-2.5">
                 <p className="text-xs text-stone-500 font-bold text-center uppercase tracking-wider">
-                  {t.payOnlineTitle}
+                  {shop?.paymentProvider === 'cash' ? t.cashOnlyTitle : t.payOnlineTitle}
                 </p>
 
                 {consumablesStatus?.isPausedForRefill ? (
@@ -1686,6 +1687,26 @@ export function CustomerKioskView({
                     <Lock className="w-4 h-4 text-amber-700" />
                     <span>{t.tonerPauseTitle}</span>
                   </div>
+                ) : shop?.paymentProvider === 'cash' ? (
+                  <>
+                    <button
+                      type="button"
+                      disabled={isProcessingPayment}
+                      onClick={handlePayCash}
+                      className="w-full bg-orange-600 hover:bg-orange-700 text-white font-black py-4 px-4 rounded-xl shadow-lg shadow-orange-600/25 flex items-center justify-between gap-2 active:scale-[0.98] transition text-base disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Banknote className="w-5 h-5 flex-shrink-0" />
+                        <span>{t.payCashBtn} (₹{estimatedPrice})</span>
+                      </span>
+                      <span className="text-[11px] font-bold bg-white/20 px-2.5 py-0.5 rounded-md">
+                        {t.cashBadge}
+                      </span>
+                    </button>
+                    <p className="text-[11px] text-stone-500 text-center leading-tight">
+                      {t.cashHint}
+                    </p>
+                  </>
                 ) : (
                   <>
                     {/* Choice 1: Pay Online via UPI */}
@@ -1743,33 +1764,33 @@ export function CustomerKioskView({
                         <span>QR</span>
                       </button>
                     </div>
+
+                    <div className="flex items-center gap-2 my-0.5">
+                      <div className="flex-1 h-px bg-stone-200" />
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400">{t.orWord}</span>
+                      <div className="flex-1 h-px bg-stone-200" />
+                    </div>
+
+                    {/* Choice 2: Pay Cash at Counter */}
+                    <button
+                      type="button"
+                      disabled={isProcessingPayment}
+                      onClick={handlePayCash}
+                      className="w-full bg-stone-900 hover:bg-stone-800 text-white font-bold py-3.5 px-4 rounded-xl flex items-center justify-between gap-2 active:scale-[0.98] transition text-sm disabled:opacity-50 shadow-sm"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Banknote className="w-5 h-5 text-emerald-400 flex-shrink-0" />
+                        <span>{t.payCashBtn} (₹{estimatedPrice})</span>
+                      </span>
+                      <span className="text-[10px] font-semibold bg-amber-500/20 text-amber-200 border border-amber-400/30 px-2 py-0.5 rounded-md">
+                        {t.cashBadge}
+                      </span>
+                    </button>
+                    <p className="text-[11px] text-stone-500 text-center leading-tight">
+                      {t.cashHint}
+                    </p>
                   </>
                 )}
-
-                <div className="flex items-center gap-2 my-0.5">
-                  <div className="flex-1 h-px bg-stone-200" />
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400">{t.orWord}</span>
-                  <div className="flex-1 h-px bg-stone-200" />
-                </div>
-
-                {/* Choice 2: Pay Cash at Counter */}
-                <button
-                  type="button"
-                  disabled={isProcessingPayment || consumablesStatus?.isPausedForRefill}
-                  onClick={handlePayCash}
-                  className="w-full bg-stone-900 hover:bg-stone-800 text-white font-bold py-3.5 px-4 rounded-xl flex items-center justify-between gap-2 active:scale-[0.98] transition text-sm disabled:opacity-50 shadow-sm"
-                >
-                  <span className="flex items-center gap-2">
-                    <Banknote className="w-5 h-5 text-emerald-400 flex-shrink-0" />
-                    <span>{t.payCashBtn} (₹{estimatedPrice})</span>
-                  </span>
-                  <span className="text-[10px] font-semibold bg-amber-500/20 text-amber-200 border border-amber-400/30 px-2 py-0.5 rounded-md">
-                    {t.cashBadge}
-                  </span>
-                </button>
-                <p className="text-[11px] text-stone-500 text-center leading-tight">
-                  {t.cashHint}
-                </p>
               </div>
             </div>
           </div>
@@ -2168,30 +2189,36 @@ export function CustomerKioskView({
                   disabled={isProcessingPayment}
                   onClick={handlePayCash}
                   title={t.payCashBtn}
-                  className="bg-stone-900 hover:bg-stone-800 text-white font-bold py-2.5 px-3 rounded-xl shadow-xs flex items-center justify-center gap-1 text-xs active:scale-95 transition disabled:opacity-50"
+                  className={`${
+                    shop?.paymentProvider === 'cash'
+                      ? 'bg-orange-600 hover:bg-orange-700 px-4'
+                      : 'bg-stone-900 hover:bg-stone-800 px-3'
+                  } text-white font-bold py-2.5 rounded-xl shadow-xs flex items-center justify-center gap-1.5 text-xs active:scale-95 transition disabled:opacity-50`}
                 >
-                  <Banknote className="w-4 h-4 text-emerald-400" />
-                  <span>{t.cashShort}</span>
+                  <Banknote className="w-4 h-4 text-emerald-300" />
+                  <span>{shop?.paymentProvider === 'cash' ? `${t.cashShort} ₹${estimatedPrice}` : t.cashShort}</span>
                 </button>
-                <button
-                  type="button"
-                  disabled={isProcessingPayment}
-                  onClick={() => handlePayUPI('UPI Direct')}
-                  className="bg-orange-600 hover:bg-orange-700 text-white font-bold py-2.5 px-3.5 rounded-xl shadow-md shadow-orange-600/20 flex items-center justify-center gap-1.5 text-xs sm:text-sm active:scale-95 transition disabled:opacity-50"
-                >
-                  {isProcessingPayment ? (
-                    <>
-                      <RefreshCw className="w-4 h-4 animate-spin" />
-                      <span>{t.waitShort}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Zap className="w-4 h-4 fill-current" />
-                      <span>{t.payShort} ₹{estimatedPrice}</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </>
-                  )}
-                </button>
+                {shop?.paymentProvider !== 'cash' && (
+                  <button
+                    type="button"
+                    disabled={isProcessingPayment}
+                    onClick={() => handlePayUPI('UPI Direct')}
+                    className="bg-orange-600 hover:bg-orange-700 text-white font-bold py-2.5 px-3.5 rounded-xl shadow-md shadow-orange-600/20 flex items-center justify-center gap-1.5 text-xs sm:text-sm active:scale-95 transition disabled:opacity-50"
+                  >
+                    {isProcessingPayment ? (
+                      <>
+                        <RefreshCw className="w-4 h-4 animate-spin" />
+                        <span>{t.waitShort}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Zap className="w-4 h-4 fill-current" />
+                        <span>{t.payShort} ₹{estimatedPrice}</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </>
+                    )}
+                  </button>
+                )}
               </div>
             )}
           </div>

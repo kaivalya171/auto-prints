@@ -90,26 +90,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Shop provisioning requires Super Admin authorization' }, { status: 401 });
     }
 
-    // Non-admin saves on existing shops must preserve the admin-assigned plan & verification provider
+    // Authenticated Counter PC or Super Admin may configure the active payment verification mode
     const resolvedUpiGateway =
-      existingShop && !isAdmin
+      upiGateway && typeof upiGateway === 'object'
         ? {
-            ...(existingShop.upiGateway || { provider: 'direct_upi' }),
-            ...(upiGateway && typeof upiGateway === 'object'
-              ? {
-                  notificationSecret:
-                    upiGateway.notificationSecret !== undefined
-                      ? upiGateway.notificationSecret
-                      : existingShop.upiGateway?.notificationSecret,
-                  enableUniquePaiseOffset:
-                    upiGateway.enableUniquePaiseOffset !== undefined
-                      ? upiGateway.enableUniquePaiseOffset
-                      : existingShop.upiGateway?.enableUniquePaiseOffset,
-                }
-              : {}),
-            provider: existingShop.upiGateway?.provider || (existingShop.soundboxEnabled ? 'notification_listener' : 'direct_upi'),
+            ...(existingShop?.upiGateway || { provider: 'direct_upi' }),
+            ...upiGateway,
+            provider: upiGateway.provider || existingShop?.upiGateway?.provider || 'direct_upi',
           }
-        : upiGateway || { provider: 'direct_upi' };
+        : existingShop?.upiGateway || { provider: 'direct_upi' };
 
     const upserted = await db.upsertShop({
       slug,
@@ -120,6 +109,8 @@ export async function POST(req: NextRequest) {
       location: location || '',
       upiId: upiId || '',
       upiGateway: resolvedUpiGateway,
+      soundboxEnabled: resolvedUpiGateway.provider === 'notification_listener',
+      planTier: resolvedUpiGateway.provider === 'notification_listener' ? 'pro_soundbox' : 'basic',
       isOpen: isOpen ?? true,
       noticeMessage: noticeMessage || '',
       autoPrintEnabled: true,
@@ -162,17 +153,21 @@ export async function PATCH(req: NextRequest) {
     }
 
     const sanitizedUpdates = { ...body };
+    if (sanitizedUpdates.upiGateway && typeof sanitizedUpdates.upiGateway === 'object') {
+      const nextProvider =
+        sanitizedUpdates.upiGateway.provider ||
+        existing.upiGateway?.provider ||
+        (existing.soundboxEnabled ? 'notification_listener' : 'direct_upi');
+      sanitizedUpdates.upiGateway = {
+        ...(existing.upiGateway || { provider: 'direct_upi' }),
+        ...sanitizedUpdates.upiGateway,
+        provider: nextProvider,
+      };
+      sanitizedUpdates.soundboxEnabled = nextProvider === 'notification_listener';
+      sanitizedUpdates.planTier = nextProvider === 'notification_listener' ? 'pro_soundbox' : 'basic';
+    }
     if (!isSuperAdminRequest(req)) {
-      delete sanitizedUpdates.planTier;
-      delete sanitizedUpdates.soundboxEnabled;
       delete sanitizedUpdates.subscriptionStatus;
-      if (sanitizedUpdates.upiGateway) {
-        sanitizedUpdates.upiGateway = {
-          ...(existing.upiGateway || { provider: 'direct_upi' }),
-          ...sanitizedUpdates.upiGateway,
-          provider: existing.upiGateway?.provider || (existing.soundboxEnabled ? 'notification_listener' : 'direct_upi'),
-        };
-      }
     }
 
     const updated = await db.updateShop(slug, sanitizedUpdates);

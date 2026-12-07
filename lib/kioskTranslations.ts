@@ -130,6 +130,7 @@ export interface KioskCopy {
   showQrBtn: string;
   orWord: string;
   payCashBtn: string;
+  cashOnlyTitle: string;
   cashBadge: string;
   cashHint: string;
   cashShort: string;
@@ -335,6 +336,7 @@ export const KIOSK_COPY: Record<KioskLang, KioskCopy> = {
     showQrBtn: 'Show UPI QR Code',
     orWord: 'OR',
     payCashBtn: 'Pay Cash at Counter',
+    cashOnlyTitle: 'Cash Payment at Counter',
     cashBadge: 'Counter Okays',
     cashHint: 'If paying cash, hand money to the shopkeeper and show your ticket number.',
     cashShort: 'Cash',
@@ -536,6 +538,7 @@ export const KIOSK_COPY: Record<KioskLang, KioskCopy> = {
     showQrBtn: 'UPI QR कोड दिखाएँ',
     orWord: 'या',
     payCashBtn: 'काउंटर पर नकद (Cash) दें',
+    cashOnlyTitle: 'काउंटर पर नकद (Cash) दें',
     cashBadge: 'दुकानदार से बोलें',
     cashHint: 'नकद देने पर दुकानदार को पैसे दें और अपना टिकट नंबर बताएँ।',
     cashShort: 'नकद',
