@@ -1,6 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { isSuperAdminRequest, sanitizeShopForAdmin, sanitizeShopForPublic, sha256 } from '@/lib/auth';
+import { getSupabaseEnv } from '@/lib/storage';
+import {
+  isSuperAdminRequest,
+  sanitizeShopForAdmin,
+  sanitizeShopForPublic,
+  sha256,
+  verifyDesktopDeviceForShop,
+} from '@/lib/auth';
 
 export async function GET(req: NextRequest) {
   try {
@@ -75,6 +82,14 @@ export async function POST(req: NextRequest) {
       (await db.getShopBySlug(slug.toLowerCase().replace(/[^a-z0-9-]/g, '-'))) ||
       (oldSlug ? await db.getShopBySlug(String(oldSlug).toLowerCase().replace(/[^a-z0-9-]/g, '-')) : null);
 
+    if (existingShop && (existingShop.deviceTokenHash || existingShop.loginId)) {
+      if (!verifyDesktopDeviceForShop(req, existingShop)) {
+        return NextResponse.json({ error: 'Unauthorized counter device' }, { status: 401 });
+      }
+    } else if (!existingShop && (getSupabaseEnv().enabled || process.env.VERCEL === '1') && !isAdmin) {
+      return NextResponse.json({ error: 'Shop provisioning requires Super Admin authorization' }, { status: 401 });
+    }
+
     // Non-admin saves on existing shops must preserve the admin-assigned plan & verification provider
     const resolvedUpiGateway =
       existingShop && !isAdmin
@@ -137,20 +152,26 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: 'Shop slug is required' }, { status: 400 });
     }
 
+    const existing = await db.getShopBySlug(slug);
+    if (!existing) {
+      return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
+    }
+
+    if ((existing.deviceTokenHash || existing.loginId) && !verifyDesktopDeviceForShop(req, existing)) {
+      return NextResponse.json({ error: 'Unauthorized counter device' }, { status: 401 });
+    }
+
     const sanitizedUpdates = { ...body };
     if (!isSuperAdminRequest(req)) {
       delete sanitizedUpdates.planTier;
       delete sanitizedUpdates.soundboxEnabled;
       delete sanitizedUpdates.subscriptionStatus;
       if (sanitizedUpdates.upiGateway) {
-        const existing = await db.getShopBySlug(slug);
-        if (existing) {
-          sanitizedUpdates.upiGateway = {
-            ...(existing.upiGateway || { provider: 'direct_upi' }),
-            ...sanitizedUpdates.upiGateway,
-            provider: existing.upiGateway?.provider || (existing.soundboxEnabled ? 'notification_listener' : 'direct_upi'),
-          };
-        }
+        sanitizedUpdates.upiGateway = {
+          ...(existing.upiGateway || { provider: 'direct_upi' }),
+          ...sanitizedUpdates.upiGateway,
+          provider: existing.upiGateway?.provider || (existing.soundboxEnabled ? 'notification_listener' : 'direct_upi'),
+        };
       }
     }
 
@@ -175,6 +196,13 @@ export async function DELETE(req: NextRequest) {
     const slug = searchParams.get('slug');
     if (!slug) {
       return NextResponse.json({ error: 'slug query parameter is required' }, { status: 400 });
+    }
+    const existing = await db.getShopBySlug(slug);
+    if (!existing) {
+      return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
+    }
+    if ((existing.deviceTokenHash || existing.loginId) && !isSuperAdminRequest(req)) {
+      return NextResponse.json({ error: 'Super Admin authorization required to delete provisioned shops' }, { status: 401 });
     }
     const deleted = await db.deleteShop(slug);
     if (!deleted) {

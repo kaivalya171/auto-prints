@@ -28,23 +28,6 @@ export async function GET(
       return NextResponse.json({ error: 'Invalid filename' }, { status: 400 });
     }
 
-    // Check static sample files first
-    if (safeName.startsWith('sample-')) {
-      const staticDir = path.resolve(path.join(process.cwd(), 'public', 'uploads'));
-      const staticCandidate = path.resolve(path.join(staticDir, safeName));
-      if (staticCandidate.startsWith(staticDir + path.sep) && fs.existsSync(/*turbopackIgnore: true*/ staticCandidate)) {
-        const buffer = fs.readFileSync(/*turbopackIgnore: true*/ staticCandidate);
-        return new NextResponse(buffer, {
-          status: 200,
-          headers: {
-            'Content-Type': getContentType(safeName),
-            'Content-Length': String(buffer.length),
-            'Cache-Control': 'no-store',
-          },
-        });
-      }
-    }
-
     // In Supabase mode, redirect to short-lived signed download URL (bypasses Vercel response limits)
     const supa = getSupabaseEnv();
     if (supa.enabled) {

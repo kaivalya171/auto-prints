@@ -15,7 +15,7 @@ export default function PricingPage() {
   const plans = [
     {
       name: 'Starter Kiosk',
-      desc: 'Perfect for small stationery and xerox shops testing self-service.',
+      desc: 'Perfect for small stationery and print shops starting self-service.',
       price: '₹0',
       period: 'Forever free',
       highlight: false,
@@ -100,13 +100,13 @@ export default function PricingPage() {
 
           <div className="flex items-center gap-3">
             <Link
-              href="/dashboard"
+              href="/super-admin"
               className="text-xs font-bold text-slate-300 hover:text-white px-3 py-2 rounded-lg hover:bg-slate-800 transition"
             >
-              Owner Dashboard
+              Admin Portal
             </Link>
             <Link
-              href="/downloads/"
+              href="/downloads/index.html"
               className="text-xs font-bold text-white bg-orange-600 hover:bg-orange-500 px-4 py-2 rounded-lg shadow-md shadow-orange-600/30 transition flex items-center gap-1.5"
             >
               <span>Download App</span>
@@ -196,7 +196,7 @@ export default function PricingPage() {
               </div>
 
               <Link
-                href="/dashboard"
+                href="/downloads/index.html"
                 className={`mt-8 w-full py-3 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 transition ${
                   p.highlight
                     ? 'bg-orange-600 hover:bg-orange-500 text-white shadow-md shadow-orange-600/30'

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { verifyDesktopDeviceForShop } from '@/lib/auth';
 import { purgeDocument } from '@/lib/storage';
 
 export async function POST(
@@ -14,6 +15,11 @@ export async function POST(
     const job = await db.getJob(id);
     if (!job) {
       return NextResponse.json({ error: 'Job not found' }, { status: 404 });
+    }
+
+    const shop = await db.getShopById(job.shopId);
+    if (shop && (shop.deviceTokenHash || shop.loginId) && !verifyDesktopDeviceForShop(req, shop)) {
+      return NextResponse.json({ error: 'Unauthorized counter device' }, { status: 401 });
     }
 
     if (action === 'refund') {

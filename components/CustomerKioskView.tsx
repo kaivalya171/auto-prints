@@ -756,14 +756,6 @@ export function CustomerKioskView({
               <Printer className="w-3.5 h-3.5 text-orange-600" />
               <span className="font-medium">{shop.printerName || 'Printer Ready'}</span>
             </div>
-
-            <Link
-              href={`/dashboard?slug=${shop.slug}`}
-              className="text-[11px] sm:text-xs bg-stone-100 hover:bg-stone-200 text-stone-700 font-semibold px-2.5 sm:px-3 py-1.5 rounded-lg border border-stone-200 transition flex items-center gap-1"
-            >
-              <span>Counter PC</span>
-              <ExternalLink className="w-3 h-3 text-orange-600" />
-            </Link>
           </div>
         </header>
 

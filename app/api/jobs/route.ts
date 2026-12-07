@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { ColorMode, PrintSides, PaperSize } from '@/lib/types';
+import { isSuperAdminRequest, verifyDesktopDeviceForShop } from '@/lib/auth';
 
 export async function GET(req: NextRequest) {
   try {
@@ -8,13 +9,22 @@ export async function GET(req: NextRequest) {
     let shopId = searchParams.get('shopId') || undefined;
     const shopSlug = searchParams.get('shopSlug');
 
-    if (!shopId && shopSlug) {
-      const shop = await db.getShopBySlug(shopSlug);
-      if (shop) {
-        shopId = shop.id;
+    let targetShop = shopId ? await db.getShopById(shopId) : undefined;
+    if (!targetShop && shopSlug) {
+      targetShop = (await db.getShopBySlug(shopSlug)) || undefined;
+      if (targetShop) {
+        shopId = targetShop.id;
       } else {
         return NextResponse.json({ success: true, jobs: [] });
       }
+    }
+
+    if (!targetShop) {
+      if (!isSuperAdminRequest(req)) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      }
+    } else if ((targetShop.deviceTokenHash || targetShop.loginId) && !verifyDesktopDeviceForShop(req, targetShop)) {
+      return NextResponse.json({ error: 'Unauthorized counter device' }, { status: 401 });
     }
 
     const jobs = await db.listJobs(shopId);
@@ -49,6 +59,9 @@ export async function POST(req: NextRequest) {
     const shop = await db.getShopBySlug(shopSlug);
     if (!shop) {
       return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
+    }
+    if ((shop.deviceTokenHash || shop.loginId) && !verifyDesktopDeviceForShop(req, shop)) {
+      return NextResponse.json({ error: 'Unauthorized counter device' }, { status: 401 });
     }
 
     if (shop.subscriptionStatus === 'suspended') {
@@ -120,6 +133,9 @@ export async function DELETE(req: NextRequest) {
     const shop = await db.getShopBySlug(shopSlug);
     if (!shop) {
       return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
+    }
+    if ((shop.deviceTokenHash || shop.loginId) && !verifyDesktopDeviceForShop(req, shop)) {
+      return NextResponse.json({ error: 'Unauthorized counter device' }, { status: 401 });
     }
     const cleared = await db.clearCompletedJobs(shop.id);
     return NextResponse.json({ success: true, clearedCount: cleared });

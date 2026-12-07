@@ -156,7 +156,6 @@ export async function purgeDocument(fileUrl: string): Promise<boolean> {
   try {
     if (!fileUrl.startsWith('/uploads/')) return false;
     const baseName = path.basename(fileUrl);
-    if (baseName.startsWith('sample-')) return false;
 
     const supa = getSupabaseEnv();
     if (supa.enabled) {

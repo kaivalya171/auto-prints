@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db, eventBus } from '@/lib/db';
 import { PrinterDevice } from '@/lib/types';
+import { verifyDesktopDeviceForShop } from '@/lib/auth';
 
 export async function GET(req: NextRequest) {
   try {
@@ -42,6 +43,10 @@ export async function POST(req: NextRequest) {
     const shop = await db.getShopBySlug(targetSlug);
     if (!shop) {
       return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
+    }
+
+    if ((shop.deviceTokenHash || shop.loginId) && !verifyDesktopDeviceForShop(req, shop)) {
+      return NextResponse.json({ error: 'Unauthorized counter device' }, { status: 401 });
     }
 
     if (action === 'pause' || action === 'resume') {

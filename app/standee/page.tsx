@@ -92,10 +92,10 @@ export default function StandeePrintPage() {
           </p>
           <div className="flex items-center justify-center gap-3">
             <Link
-              href="/dashboard"
+              href="/downloads/index.html"
               className="px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs transition"
             >
-              Open Dashboard
+              Counter App Setup
             </Link>
             <Link
               href="/"
@@ -117,11 +117,11 @@ export default function StandeePrintPage() {
       <div className="max-w-4xl w-full mb-6 bg-slate-800 border border-slate-700 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4 print:hidden shadow-xl">
         <div className="flex items-center gap-3">
           <Link
-            href="/dashboard"
+            href="/"
             className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-300 hover:text-white bg-slate-900 px-3 py-2 rounded-xl border border-slate-700 transition"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Dashboard</span>
+            <span>Home</span>
           </Link>
 
           {shops.length > 1 && (
@@ -141,7 +141,7 @@ export default function StandeePrintPage() {
             </div>
           )}
 
-          {/* Host override for local Wi-Fi testing */}
+          {/* Custom Domain Host Override */}
           <div className="flex items-center gap-1.5">
             <span className="text-xs text-slate-400 font-semibold hidden lg:inline">QR Host:</span>
             <input

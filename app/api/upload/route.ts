@@ -16,7 +16,6 @@ function cleanupOldUploads(uploadsDir: string) {
     const files = fs.readdirSync(uploadsDir);
     const now = Date.now();
     for (const f of files) {
-      if (f.startsWith('sample-')) continue; // preserve sample files
       const fullPath = path.join(uploadsDir, f);
       const stat = fs.statSync(fullPath);
       // Older than 30 mins
