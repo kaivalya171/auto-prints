@@ -338,16 +338,41 @@ export function CustomerKioskView({
     return selected.size > 0 ? selected.size : fileInfo.pageCount;
   };
 
-  // Calculate pricing & physical paper sheets
+  // Calculate pricing & physical paper sheets (mirrors server db.calculatePrice)
   const calculatePricingDetails = () => {
     if (!shop || !fileInfo) {
-      return { total: 0, activePages: 0, totalPrintedPages: 0, rate: 0, sheetCount: 0 };
+      return {
+        total: 0,
+        grossTotal: 0,
+        discountAmount: 0,
+        isBulkDiscountApplied: false,
+        bulkDiscountThreshold: shop?.bulkDiscountThreshold || 0,
+        bulkDiscountPercent: shop?.bulkDiscountPercent || 0,
+        activePages: 0,
+        totalPrintedPages: 0,
+        rate: 0,
+        duplexExtra: 0,
+        sheetCount: 0,
+      };
     }
     const activePages = getSelectedPageCount();
     const rate = colorMode === 'color' ? shop.pricing.colorPerPage : shop.pricing.bwPerPage;
+    const duplexExtra = sides === 'double' ? (shop.pricing.duplexExtra || 0) : 0;
     const sizeMultiplier = paperSize === 'A3' ? 2.0 : paperSize === 'Legal' ? 1.25 : 1.0;
+    const baseUnitRate = (rate + duplexExtra) * sizeMultiplier;
     const totalPrintedPages = activePages * copies;
-    const total = Math.round(totalPrintedPages * rate * sizeMultiplier);
+    const grossTotal = Math.round(totalPrintedPages * baseUnitRate);
+
+    const bulkDiscountThreshold = Number(shop.bulkDiscountThreshold || 0);
+    const bulkDiscountPercent = Number(shop.bulkDiscountPercent || 0);
+    let discountAmount = 0;
+    let isBulkDiscountApplied = false;
+    if (bulkDiscountThreshold > 0 && bulkDiscountPercent > 0 && totalPrintedPages >= bulkDiscountThreshold) {
+      discountAmount = Math.round((grossTotal * bulkDiscountPercent) / 100);
+      isBulkDiscountApplied = discountAmount > 0;
+    }
+
+    const total = activePages > 0 ? Math.max(1, grossTotal - discountAmount) : 0;
 
     // Physical sheets calculation with N-Up and Duplex
     const physicalSides = Math.ceil(activePages / pagesPerSheet);
@@ -355,9 +380,15 @@ export function CustomerKioskView({
 
     return {
       total,
+      grossTotal,
+      discountAmount,
+      isBulkDiscountApplied,
+      bulkDiscountThreshold,
+      bulkDiscountPercent,
       activePages,
       totalPrintedPages,
       rate,
+      duplexExtra,
       sheetCount,
     };
   };
@@ -1662,10 +1693,28 @@ export function CustomerKioskView({
                 <div className="flex items-center justify-between text-xs text-stone-500">
                   <span>
                     {t.rateLabel} {pricingDetails.activePages} {t.pageWord} × {copies} {copies === 1 ? t.copyWord : t.copiesWord} @ ₹
-                    {colorMode === 'color' ? shop?.pricing.colorPerPage : shop?.pricing.bwPerPage}{t.perPage}
+                    {pricingDetails.rate}{pricingDetails.duplexExtra > 0 ? ` (+₹${pricingDetails.duplexExtra} ${t.duplexExtraShort})` : ''}{t.perPage}
                   </span>
-                  <span className="font-semibold text-stone-800">₹{pricingDetails.total}.00</span>
+                  <span className="font-semibold text-stone-800">₹{pricingDetails.grossTotal}.00</span>
                 </div>
+
+                {pricingDetails.isBulkDiscountApplied ? (
+                  <div className="flex items-center justify-between text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5 font-semibold">
+                    <span>
+                      {t.bulkDiscountLabel} ({pricingDetails.bulkDiscountPercent}% • {pricingDetails.bulkDiscountThreshold}+ {t.pagesWord})
+                    </span>
+                    <span>-₹{pricingDetails.discountAmount}.00</span>
+                  </div>
+                ) : pricingDetails.bulkDiscountThreshold > 0 && pricingDetails.bulkDiscountPercent > 0 ? (
+                  <div className="flex items-center justify-between text-[11px] text-orange-700 bg-orange-50/70 border border-orange-200/70 rounded-lg px-2.5 py-1 font-medium">
+                    <span>
+                      {t.bulkOfferHint} {pricingDetails.bulkDiscountPercent}% OFF ({pricingDetails.bulkDiscountThreshold}+ {t.pagesWord})
+                    </span>
+                    <span className="font-mono text-[10px] text-orange-600">
+                      {pricingDetails.totalPrintedPages}/{pricingDetails.bulkDiscountThreshold}
+                    </span>
+                  </div>
+                ) : null}
 
                 <div className="flex items-center justify-between text-xs text-stone-500">
                   <span>{t.paperUsedLabel}</span>
@@ -1676,7 +1725,14 @@ export function CustomerKioskView({
 
                 <div className="flex items-center justify-between pt-2 border-t border-stone-200">
                   <span className="font-bold text-sm text-stone-800">{t.totalPayableLabel}</span>
-                  <span className="font-black text-2xl text-stone-900">₹{pricingDetails.total}.00</span>
+                  <div className="flex items-baseline gap-2">
+                    {pricingDetails.isBulkDiscountApplied && (
+                      <span className="text-sm font-semibold text-stone-400 line-through">
+                        ₹{pricingDetails.grossTotal}.00
+                      </span>
+                    )}
+                    <span className="font-black text-2xl text-stone-900">₹{pricingDetails.total}.00</span>
+                  </div>
                 </div>
               </div>
 
@@ -2175,6 +2231,11 @@ export function CustomerKioskView({
               <div className="flex items-baseline gap-1.5">
                 <span className="text-[11px] text-stone-500 font-medium">{t.totalShort}</span>
                 <span className="text-xl font-black text-stone-900">₹{estimatedPrice}.00</span>
+                {pricingDetails.isBulkDiscountApplied && (
+                  <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded">
+                    -{pricingDetails.bulkDiscountPercent}%
+                  </span>
+                )}
               </div>
               <span className="text-[10px] text-stone-500 font-mono">
                 {pricingDetails.activePages} {t.pageWord} • {pricingDetails.sheetCount} {pricingDetails.sheetCount === 1 ? t.sheetCountWord : t.sheetsCountWord}

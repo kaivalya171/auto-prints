@@ -123,6 +123,9 @@ export interface KioskCopy {
   turnaroundLabel: string;
   turnaroundTime: string;
   totalPayableLabel: string;
+  bulkDiscountLabel: string;
+  bulkOfferHint: string;
+  duplexExtraShort: string;
   payOnlineTitle: string;
   payOnlinePrimary: string;
   verifyingPay: string;
@@ -329,6 +332,9 @@ export const KIOSK_COPY: Record<KioskLang, KioskCopy> = {
     turnaroundLabel: 'Print Time:',
     turnaroundTime: '~1-2 mins',
     totalPayableLabel: 'Total to Pay:',
+    bulkDiscountLabel: 'Bulk Discount',
+    bulkOfferHint: 'Bulk Offer:',
+    duplexExtraShort: '+duplex',
     payOnlineTitle: 'Choose How to Pay',
     payOnlinePrimary: 'Pay Online via UPI',
     verifyingPay: 'Checking Payment...',
@@ -531,6 +537,9 @@ export const KIOSK_COPY: Record<KioskLang, KioskCopy> = {
     turnaroundLabel: 'लगने वाला समय:',
     turnaroundTime: '~1-2 मिनट',
     totalPayableLabel: 'कुल देने योग्य राशि:',
+    bulkDiscountLabel: 'थोक छूट (Bulk Discount)',
+    bulkOfferHint: 'थोक ऑफर:',
+    duplexExtraShort: '+दोनों तरफ़',
     payOnlineTitle: 'पेमेंट कैसे करें?',
     payOnlinePrimary: 'ऑनलाइन पे करें (UPI)',
     verifyingPay: 'जाँच हो रही है...',
