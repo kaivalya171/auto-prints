@@ -22,6 +22,16 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
     }
 
+    if (job.status === 'refunded') {
+      return NextResponse.json({
+        success: true,
+        jobStatus: 'refunded',
+        gatewayStatus: 'pending',
+        utr: job.utr,
+        job,
+      });
+    }
+
     const checkResult = await verifyGatewayOrderStatus(job, shop, force);
 
     let currentJob = job;

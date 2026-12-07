@@ -1123,8 +1123,14 @@ export const db = {
     eventBus.broadcastSupplies({ slug: shop.slug, consumablesStatus, printers });
   },
 
-  async refundJob(id: string, reason: string = 'Toner Depleted / Out of Supplies'): Promise<PrintJob | null> {
-    return this.updateJob(id, { status: 'refunded', refundReason: reason });
+  async refundJob(id: string, reason: string = 'Toner Depleted / Out of Supplies', purgedAt?: string): Promise<PrintJob | null> {
+    return this.updateJob(id, {
+      status: 'refunded',
+      refundReason: reason,
+      errorMessage: undefined,
+      progressPercent: 0,
+      ...(purgedAt ? { purgedAt } : {}),
+    });
   },
 
   calculatePrice(

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { purgeDocument } from '@/lib/storage';
 
 export async function POST(
   req: NextRequest,
@@ -16,10 +17,19 @@ export async function POST(
     }
 
     if (action === 'refund') {
-      const refunded = await db.refundJob(id, reason || 'Toner/Supplies Depleted');
+      if (job.status === 'refunded') {
+        return NextResponse.json({ error: 'This order is already marked as refunded.' }, { status: 400 });
+      }
+      let purgedAt: string | undefined;
+      if (job.fileUrl && job.fileUrl.startsWith('/uploads/')) {
+        await purgeDocument(job.fileUrl).catch(() => false);
+        purgedAt = new Date().toISOString();
+      }
+      const cleanReason = String(reason || '').trim() || 'Cancelled & refunded at counter';
+      const refunded = await db.refundJob(id, cleanReason, purgedAt);
       return NextResponse.json({
         success: true,
-        message: `Job ${job.ticketNumber} refunded via ${job.paymentMethod || 'UPI'}. Amount: ₹${job.totalPrice}.00`,
+        message: `Job ${job.ticketNumber} refunded (${job.paymentMethod || 'UPI'}). Amount: ₹${job.totalPrice}.00`,
         job: refunded,
       });
     }

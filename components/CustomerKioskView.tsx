@@ -70,7 +70,7 @@ interface UploadedFileInfo {
 interface CurrentJob {
   id: string;
   ticketNumber: string;
-  status: 'uploaded' | 'under_review' | 'paid' | 'printing' | 'completed' | 'failed' | 'expired';
+  status: 'uploaded' | 'under_review' | 'paid' | 'printing' | 'completed' | 'failed' | 'expired' | 'refunded';
   totalPrice: number;
   copies: number;
   colorMode: 'bw' | 'color';
@@ -80,6 +80,7 @@ interface CurrentJob {
   paymentMethod?: string;
   utr?: string;
   errorMessage?: string;
+  refundReason?: string;
   fileName: string;
   purgedAt?: string;
 }
@@ -214,7 +215,7 @@ export function CustomerKioskView({
         const updated = JSON.parse(e.data);
         if (updated.id === activeJob.id) {
           setActiveJob((prev) => (prev ? { ...prev, ...updated } : updated));
-          if (updated.status === 'paid' || updated.status === 'printing' || updated.status === 'completed') {
+          if (updated.status === 'paid' || updated.status === 'printing' || updated.status === 'completed' || updated.status === 'refunded') {
             setUpiModal(null);
             setStep(3);
           }
@@ -238,7 +239,7 @@ export function CustomerKioskView({
         const data = await res.json();
         if (data.job) {
           setActiveJob((prev) => (prev ? { ...prev, ...data.job } : data.job));
-          if (data.jobStatus === 'paid' || data.jobStatus === 'printing' || data.jobStatus === 'completed') {
+          if (data.jobStatus === 'paid' || data.jobStatus === 'printing' || data.jobStatus === 'completed' || data.jobStatus === 'refunded') {
             setUpiModal(null);
             setStep(3);
             window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -252,6 +253,25 @@ export function CustomerKioskView({
     }, 3000);
     return () => clearInterval(timer);
   }, [upiModal?.jobId]);
+
+  // Poll active job status on Step 3 so refunds, failures, and completions sync across serverless lambdas
+  useEffect(() => {
+    if (step !== 3 || !activeJob?.id) return;
+    if (activeJob.status === 'completed' || activeJob.status === 'refunded') return;
+    const jobId = activeJob.id;
+    const timer = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`);
+        const data = await res.json();
+        if (data.success && data.job) {
+          setActiveJob((prev) => (prev ? { ...prev, ...data.job } : data.job));
+        }
+      } catch {
+        // Ignore transient poll errors
+      }
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [step, activeJob?.id, activeJob?.status]);
 
   // Trigger completion sound when print job finishes
   useEffect(() => {
@@ -1658,14 +1678,28 @@ export function CustomerKioskView({
                     Ticket: {activeJob.ticketNumber || '#032'}
                   </div>
 
-                  <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200 flex items-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                    Paid via UPI (₹{activeJob.totalPrice})
-                  </span>
+                  {activeJob.status === 'refunded' ? (
+                    <span className="text-xs font-semibold text-red-700 bg-red-50 px-2.5 py-1 rounded-md border border-red-200 flex items-center gap-1">
+                      <AlertTriangle className="w-3.5 h-3.5 text-red-600" />
+                      Cancelled &amp; Refunded (₹{activeJob.totalPrice})
+                    </span>
+                  ) : activeJob.status === 'failed' ? (
+                    <span className="text-xs font-semibold text-red-700 bg-red-50 px-2.5 py-1 rounded-md border border-red-200 flex items-center gap-1">
+                      <AlertTriangle className="w-3.5 h-3.5 text-red-600" />
+                      Printer Issue — Ask Counter
+                    </span>
+                  ) : (
+                    <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200 flex items-center gap-1">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                      Paid via UPI (₹{activeJob.totalPrice})
+                    </span>
+                  )}
                 </div>
 
                 <div className="text-xs text-stone-500 font-mono">
-                  Transmitting payload to {shop?.printerName || 'Counter Printer'}
+                  {activeJob.status === 'refunded'
+                    ? 'Order closed by counter operator'
+                    : `Transmitting payload to ${shop?.printerName || 'Counter Printer'}`}
                 </div>
               </div>
 
@@ -1676,10 +1710,20 @@ export function CustomerKioskView({
                 <div className="lg:col-span-7 flex flex-col gap-4">
                   <div>
                     <h2 className="text-xl sm:text-2xl font-bold text-stone-900 tracking-tight leading-tight">
-                      Print Job Queued and Spooling
+                      {activeJob.status === 'refunded'
+                        ? 'Order Cancelled & Refund Issued'
+                        : activeJob.status === 'failed'
+                        ? 'Printer Needs Counter Attention'
+                        : activeJob.status === 'completed'
+                        ? 'Print Complete — Ready for Pickup'
+                        : 'Print Job Queued and Spooling'}
                     </h2>
                     <p className="text-xs sm:text-sm text-stone-500 mt-1">
-                      Direct laser spool dispatched to counter hardware.
+                      {activeJob.status === 'refunded'
+                        ? activeJob.refundReason || 'Order cancelled by shop operator. Collect your refund at the counter.'
+                        : activeJob.status === 'failed'
+                        ? activeJob.errorMessage || 'Counter printer could not spool automatically. Show your ticket to the operator.'
+                        : 'Direct laser spool dispatched to counter hardware.'}
                     </p>
                   </div>
 
@@ -1726,12 +1770,16 @@ export function CustomerKioskView({
                   <div className="flex items-start gap-3">
                     <div
                       className={`w-5 h-5 rounded-md flex items-center justify-center flex-shrink-0 mt-0.5 shadow-2xs ${
-                        activeJob.status === 'completed'
+                        activeJob.status === 'refunded' || activeJob.status === 'failed'
+                          ? 'bg-red-600 text-white'
+                          : activeJob.status === 'completed'
                           ? 'bg-emerald-600 text-white'
                           : 'bg-orange-600 text-white animate-pulse'
                       }`}
                     >
-                      {activeJob.status === 'completed' ? (
+                      {activeJob.status === 'refunded' || activeJob.status === 'failed' ? (
+                        <AlertTriangle className="w-3 h-3" />
+                      ) : activeJob.status === 'completed' ? (
                         <CheckCircle2 className="w-3.5 h-3.5" />
                       ) : (
                         <Printer className="w-3 h-3" />
@@ -1740,27 +1788,47 @@ export function CustomerKioskView({
                     <div className="text-xs flex-1">
                       <div className="flex items-center justify-between">
                         <p className="font-bold text-stone-900">
-                          {activeJob.status === 'completed'
+                          {activeJob.status === 'refunded'
+                            ? 'Print Job Cancelled & Refunded'
+                            : activeJob.status === 'failed'
+                            ? 'Spooling Failed at Counter Printer'
+                            : activeJob.status === 'completed'
                             ? 'Printed Successfully!'
                             : `Printing on ${shop?.printerName || 'Canon iR 2525'}`}
                         </p>
-                        <span className="text-[10px] font-bold text-orange-600">
-                          {activeJob.status === 'completed' ? '100%' : `${activeJob.progressPercent || 35}%`}
+                        <span className={`text-[10px] font-bold ${activeJob.status === 'refunded' || activeJob.status === 'failed' ? 'text-red-600' : 'text-orange-600'}`}>
+                          {activeJob.status === 'refunded'
+                            ? 'REFUNDED'
+                            : activeJob.status === 'failed'
+                            ? 'PAUSED'
+                            : activeJob.status === 'completed'
+                            ? '100%'
+                            : `${activeJob.progressPercent || 35}%`}
                         </span>
                       </div>
 
                       {/* Progress bar */}
                       <div className="w-full bg-stone-100 rounded h-1.5 mt-1.5 overflow-hidden">
                         <div
-                          className="bg-orange-600 h-1.5 rounded transition-all duration-500"
+                          className={`h-1.5 rounded transition-all duration-500 ${
+                            activeJob.status === 'refunded' || activeJob.status === 'failed'
+                              ? 'bg-red-500'
+                              : activeJob.status === 'completed'
+                              ? 'bg-emerald-600'
+                              : 'bg-orange-600'
+                          }`}
                           style={{
-                            width: `${activeJob.status === 'completed' ? 100 : activeJob.progressPercent || 35}%`,
+                            width: `${activeJob.status === 'refunded' || activeJob.status === 'completed' ? 100 : activeJob.progressPercent || 35}%`,
                           }}
                         ></div>
                       </div>
 
-                      <p className="text-[10px] text-emerald-700 font-semibold mt-1">
-                        Direct spool transmission to local driver
+                      <p className={`text-[10px] font-semibold mt-1 ${activeJob.status === 'refunded' || activeJob.status === 'failed' ? 'text-red-600' : 'text-emerald-700'}`}>
+                        {activeJob.status === 'refunded'
+                          ? `Reason: ${activeJob.refundReason || 'Cancelled at counter'}`
+                          : activeJob.status === 'failed'
+                          ? activeJob.errorMessage || 'Counter operator can retry or refund from the desk.'
+                          : 'Direct spool transmission to local driver'}
                       </p>
                     </div>
                   </div>
@@ -1769,7 +1837,9 @@ export function CustomerKioskView({
                   <div className="flex items-start gap-3">
                     <div
                       className={`w-5 h-5 rounded-md flex items-center justify-center flex-shrink-0 mt-0.5 ${
-                        activeJob.status === 'completed'
+                        activeJob.status === 'refunded'
+                          ? 'bg-amber-500 text-white'
+                          : activeJob.status === 'completed'
                           ? 'bg-emerald-600 text-white'
                           : 'bg-stone-200 text-stone-400'
                       }`}
@@ -1781,8 +1851,10 @@ export function CustomerKioskView({
                       )}
                     </div>
                     <div className="text-xs">
-                      <p className={`font-bold ${activeJob.status === 'completed' ? 'text-emerald-700' : 'text-stone-500'}`}>
-                        {activeJob.status === 'completed'
+                      <p className={`font-bold ${activeJob.status === 'refunded' ? 'text-amber-700' : activeJob.status === 'completed' ? 'text-emerald-700' : 'text-stone-500'}`}>
+                        {activeJob.status === 'refunded'
+                          ? `Collect ₹${activeJob.totalPrice} Cash / UPI Refund at Counter`
+                          : activeJob.status === 'completed'
                           ? 'Ready for Collection at Counter'
                           : 'Collect at Counter'}
                       </p>
@@ -1850,6 +1922,7 @@ export function CustomerKioskView({
                   {/* Next Document CTA */}
                   <button
                     onClick={() => {
+                      setScannedImages([]);
                       setFileInfo(null);
                       setActiveJob(null);
                       setStep(1);

@@ -254,11 +254,16 @@ export default function ShopOwnerDashboard() {
         body: JSON.stringify({ action, ...extra }),
       });
       const data = await res.json();
-      if (data.success && data.job) {
+      if (!res.ok || !data.success) {
+        alert(data?.error || `Could not process ${action}`);
+        return;
+      }
+      if (data.job) {
         setJobs((prev) => prev.map((j) => (j.id === jobId ? data.job : j)));
       }
     } catch (err) {
       console.error('Recovery action failed:', err);
+      alert('Network error while updating order.');
     }
   };
 
@@ -1115,25 +1120,29 @@ export default function ShopOwnerDashboard() {
                               <RotateCw className="w-4 h-4 text-amber-700" />
                             </button>
 
-                            <button
-                              onClick={() =>
-                                handleJobRecovery(job.id, 'refund', {
-                                  reason: 'Cancelled at Counter / Refill',
-                                })
-                              }
-                              className="p-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 transition shadow-2xs"
-                              title="1-Click Instant UPI Refund"
-                            >
-                              <RefreshCw className="w-4 h-4 text-red-600" />
-                            </button>
+                            {job.status !== 'refunded' && (
+                              <>
+                                <button
+                                  onClick={() =>
+                                    handleJobRecovery(job.id, 'refund', {
+                                      reason: 'Cancelled at Counter / Refill',
+                                    })
+                                  }
+                                  className="p-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 transition shadow-2xs"
+                                  title="Refund & Cancel Order"
+                                >
+                                  <RefreshCw className="w-4 h-4 text-red-600" />
+                                </button>
 
-                            <button
-                              onClick={() => updateJobStatus(job.id, 'printing')}
-                              className="px-3.5 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs shadow-xs transition flex items-center gap-1.5 active:scale-95"
-                            >
-                              <Play className="w-3.5 h-3.5 fill-current" />
-                              <span>Print Now</span>
-                            </button>
+                                <button
+                                  onClick={() => updateJobStatus(job.id, 'printing')}
+                                  className="px-3.5 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs shadow-xs transition flex items-center gap-1.5 active:scale-95"
+                                >
+                                  <Play className="w-3.5 h-3.5 fill-current" />
+                                  <span>Print Now</span>
+                                </button>
+                              </>
+                            )}
                           </div>
                         </div>
                       </div>
