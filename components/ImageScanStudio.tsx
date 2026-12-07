@@ -20,6 +20,7 @@ import {
   Sparkles,
   ChevronDown,
 } from 'lucide-react';
+import { KIOSK_COPY, KioskLang } from '@/lib/kioskTranslations';
 import {
   estimatePdfPageCount,
   ImageFilterMode,
@@ -35,6 +36,7 @@ interface ImageScanStudioProps {
   filterMode: ImageFilterMode;
   scalePercent: number;
   isBuilding: boolean;
+  lang?: KioskLang;
   onAddFiles: (files: FileList) => void;
   onUpdateImages: (next: ScannedImageItem[]) => void;
   onChangeLayout: (mode: ImageLayoutMode) => void;
@@ -47,19 +49,17 @@ interface ImageScanStudioProps {
 
 const LAYOUT_OPTIONS: Array<{
   id: ImageLayoutMode;
-  label: string;
-  desc: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { id: 'single_full', label: 'Full Page', desc: '1 per A4 sheet', icon: FileImage },
-  { id: 'id_card_dual', label: 'ID Card (F+B)', desc: 'Aadhaar / PAN on 1 sheet', icon: CreditCard },
-  { id: 'collage_2up', label: '2-Up Portrait', desc: '2 stacked per sheet', icon: LayoutGrid },
-  { id: 'collage_2up_landscape', label: 'Book / Slides', desc: '2 side-by-side landscape', icon: BookOpen },
-  { id: 'collage_4up', label: '4-Up Collage', desc: '2×2 grid per sheet', icon: Grid2x2 },
-  { id: 'collage_6up', label: '6-Up Collage', desc: '2×3 grid per sheet', icon: Grid3x3 },
-  { id: 'collage_9up', label: '9-Up Grid', desc: '3×3 photos per sheet', icon: Grid3x3 },
-  { id: 'passport_grid', label: 'Passport Grid', desc: '8 copies per sheet', icon: Users },
-  { id: 'stamp_grid', label: 'Mini Stamp Grid', desc: '16 copies per sheet', icon: Users },
+  { id: 'single_full', icon: FileImage },
+  { id: 'id_card_dual', icon: CreditCard },
+  { id: 'collage_2up', icon: LayoutGrid },
+  { id: 'collage_2up_landscape', icon: BookOpen },
+  { id: 'collage_4up', icon: Grid2x2 },
+  { id: 'collage_6up', icon: Grid3x3 },
+  { id: 'collage_9up', icon: Grid3x3 },
+  { id: 'passport_grid', icon: Users },
+  { id: 'stamp_grid', icon: Users },
 ];
 
 export function ImageScanStudio({
@@ -69,6 +69,7 @@ export function ImageScanStudio({
   filterMode,
   scalePercent,
   isBuilding,
+  lang = 'en',
   onAddFiles,
   onUpdateImages,
   onChangeLayout,
@@ -80,6 +81,7 @@ export function ImageScanStudio({
 }: ImageScanStudioProps) {
   const [previewSheetIdx, setPreviewSheetIdx] = useState(0);
   const [showResizeOptions, setShowResizeOptions] = useState(false);
+  const t = KIOSK_COPY[lang];
 
   const totalSheets = Math.max(1, estimatePdfPageCount(images.length, layoutMode));
   const safeSheetIdx = Math.min(previewSheetIdx, totalSheets - 1);
@@ -172,35 +174,35 @@ export function ImageScanStudio({
       {/* Top Header + Add More Pages Actions */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-stone-100">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <h3 className="font-bold text-base sm:text-lg text-stone-900">
-              Scan &amp; Photo Layout Studio
+              {t.studioTitle}
             </h3>
             <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-orange-50 text-orange-700 border border-orange-200">
-              {images.length} {images.length === 1 ? 'photo' : 'photos'} → {totalSheets} A4{' '}
-              {totalSheets === 1 ? 'sheet' : 'sheets'}
+              {images.length} {images.length === 1 ? t.photoWord : t.photosWord} → {totalSheets}{' '}
+              {totalSheets === 1 ? t.sheetWord : t.sheetsWord}
             </span>
           </div>
           <p className="text-xs text-stone-500 mt-0.5">
-            Add more pages, pick ID card / collage layout, and resize before printing.
+            {t.studioSubtitle}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <label
             htmlFor="studio-camera-input"
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold cursor-pointer active:scale-95 transition"
+            className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold cursor-pointer active:scale-95 transition"
           >
             <Camera className="w-3.5 h-3.5 text-orange-400" />
-            <span>+ Scan Next Page</span>
+            <span>{t.scanNextBtn}</span>
           </label>
 
           <label
             htmlFor="studio-gallery-input"
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-orange-50 hover:bg-orange-100 border border-orange-200 text-orange-800 text-xs font-bold cursor-pointer active:scale-95 transition"
+            className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-orange-50 hover:bg-orange-100 border border-orange-200 text-orange-800 text-xs font-bold cursor-pointer active:scale-95 transition"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>+ Add More Photos</span>
+            <span>{t.addMoreBtn}</span>
           </label>
 
           <button
@@ -208,7 +210,7 @@ export function ImageScanStudio({
             onClick={onClearAll}
             className="px-2.5 py-2 rounded-xl text-xs font-semibold text-stone-500 hover:text-red-600 hover:bg-red-50 transition"
           >
-            Clear
+            {t.clearBtn}
           </button>
         </div>
       </div>
@@ -220,7 +222,7 @@ export function ImageScanStudio({
           {/* 1. Captured Pages Strip */}
           <div>
             <label className="text-xs font-bold text-stone-900 uppercase tracking-wider block mb-2">
-              1. Pages Added ({images.length})
+              1. {t.pagesAddedLabel} ({images.length})
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
               {images.map((item, idx) => (
@@ -288,7 +290,7 @@ export function ImageScanStudio({
           {/* 2. Document Type / Collage Layout Dropdown + Quick Presets */}
           <div>
             <label htmlFor="studio-layout-select" className="text-xs font-bold text-stone-900 uppercase tracking-wider block mb-2">
-              2. Document Type / Print Layout
+              2. {t.chooseTypeLabel}
             </label>
             <div className="grid grid-cols-3 gap-2 mb-2.5">
               {LAYOUT_OPTIONS.filter((o) =>
@@ -311,7 +313,7 @@ export function ImageScanStudio({
                     }`}
                   >
                     <Icon className={`w-4 h-4 ${active ? 'text-orange-600' : 'text-stone-500'}`} />
-                    <span className="text-xs font-bold leading-tight">{opt.label}</span>
+                    <span className="text-xs font-bold leading-tight">{t.layouts[opt.id].label}</span>
                   </button>
                 );
               })}
@@ -329,7 +331,7 @@ export function ImageScanStudio({
               >
                 {LAYOUT_OPTIONS.map((opt) => (
                   <option key={opt.id} value={opt.id}>
-                    {opt.label} — {opt.desc}
+                    {t.layouts[opt.id].label} — {t.layouts[opt.id].desc}
                   </option>
                 ))}
               </select>
@@ -347,15 +349,15 @@ export function ImageScanStudio({
               <div className="flex flex-col gap-0.5 min-w-0">
                 <span className="text-xs font-bold text-stone-900 flex items-center gap-1.5">
                   <Maximize2 className="w-3.5 h-3.5 text-orange-600 flex-shrink-0" />
-                  <span>Adjust Size, Crop &amp; Scan Filter</span>
+                  <span>{t.moreLayoutsToggle}</span>
                 </span>
                 <span className="text-[11px] text-stone-500 truncate">
-                  Size: {scalePercent}% • {fitMode === 'contain' ? 'Fit Whole Image' : 'Fill / Crop'} •{' '}
+                  {scalePercent}% • {fitMode === 'contain' ? t.fitWholeBtn : t.cropFillBtn} •{' '}
                   {filterMode === 'scan_bw'
-                    ? 'Doc Scan B&W'
+                    ? t.filterScanBw
                     : filterMode === 'high_contrast'
-                    ? 'Crisp Color'
-                    : 'Original'}
+                    ? t.filterCrispColor
+                    : t.filterOrig}
                 </span>
               </div>
               <ChevronDown
@@ -369,7 +371,7 @@ export function ImageScanStudio({
               <div className="px-3.5 pb-3.5 pt-3 border-t border-stone-200 bg-white space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <label className="text-xs font-bold text-stone-900">
-                    Image Size on Paper: {scalePercent}%
+                    {t.resizeTitle}: {scalePercent}%
                   </label>
                   <div className="flex items-center gap-1">
                     {[50, 75, 100].map((preset) => (
@@ -400,7 +402,7 @@ export function ImageScanStudio({
                 />
 
                 <div className="flex items-center justify-between gap-2 pt-1 border-t border-stone-200/80">
-                  <span className="text-[11px] font-semibold text-stone-600">Crop / Fit Behavior:</span>
+                  <span className="text-[11px] font-semibold text-stone-600">{t.fitLabel}</span>
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
@@ -411,7 +413,7 @@ export function ImageScanStudio({
                           : 'bg-white text-stone-700 border-stone-200'
                       }`}
                     >
-                      Fit Whole Image
+                      {t.fitWholeBtn}
                     </button>
                     <button
                       type="button"
@@ -422,7 +424,7 @@ export function ImageScanStudio({
                           : 'bg-white text-stone-700 border-stone-200'
                       }`}
                     >
-                      Fill / Crop Slot
+                      {t.cropFillBtn}
                     </button>
                   </div>
                 </div>
@@ -430,13 +432,13 @@ export function ImageScanStudio({
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-stone-200/80">
                   <span className="text-[11px] font-semibold text-stone-600 flex items-center gap-1">
                     <Sparkles className="w-3.5 h-3.5 text-orange-600" />
-                    Document Clarity Filter:
+                    {t.filterLabel}
                   </span>
                   <div className="flex flex-wrap items-center gap-1.5">
                     {[
-                      { id: 'original' as const, label: 'Original' },
-                      { id: 'scan_bw' as const, label: 'Doc Scan B&W' },
-                      { id: 'high_contrast' as const, label: 'Crisp Color' },
+                      { id: 'original' as const, label: t.filterOrig },
+                      { id: 'scan_bw' as const, label: t.filterScanBw },
+                      { id: 'high_contrast' as const, label: t.filterCrispColor },
                     ].map((flt) => (
                       <button
                         key={flt.id}
@@ -462,11 +464,9 @@ export function ImageScanStudio({
         <div className="lg:col-span-5 flex flex-col gap-3">
           <div className="bg-stone-100/80 border border-stone-200 rounded-2xl p-4 flex flex-col items-center">
             <div className="flex items-center justify-between w-full mb-2 text-[11px] font-bold text-stone-600">
-              <span>
-                Live Print Preview ({layoutMode === 'collage_2up_landscape' ? 'A4 Landscape' : 'A4 Portrait'})
-              </span>
+              <span>{t.previewLabel}</span>
               <span className="text-orange-600">
-                Sheet {safeSheetIdx + 1} of {totalSheets}
+                {t.sheetWord} {safeSheetIdx + 1} {t.ofWord} {totalSheets}
               </span>
             </div>
 
@@ -632,7 +632,7 @@ export function ImageScanStudio({
                   onClick={() => setPreviewSheetIdx((i) => Math.max(0, i - 1))}
                   className="px-2.5 py-1 rounded-lg bg-white border border-stone-300 text-xs font-bold disabled:opacity-40"
                 >
-                  ← Prev
+                  {t.prevBtn}
                 </button>
                 <button
                   type="button"
@@ -640,7 +640,7 @@ export function ImageScanStudio({
                   onClick={() => setPreviewSheetIdx((i) => Math.min(totalSheets - 1, i + 1))}
                   className="px-2.5 py-1 rounded-lg bg-white border border-stone-300 text-xs font-bold disabled:opacity-40"
                 >
-                  Next →
+                  {t.nextBtn}
                 </button>
               </div>
             )}
@@ -655,12 +655,12 @@ export function ImageScanStudio({
             {isBuilding ? (
               <>
                 <RefreshCw className="w-4 h-4 animate-spin" />
-                <span>Building Print PDF...</span>
+                <span>{t.buildingPdfBtn}</span>
               </>
             ) : (
               <>
                 <span>
-                  Create Print PDF ({totalSheets} {totalSheets === 1 ? 'Page' : 'Pages'}) &amp; Continue
+                  {t.createPdfBtn} ({totalSheets} {totalSheets === 1 ? t.pageWord : t.pagesWord})
                 </span>
                 <ArrowRight className="w-4 h-4" />
               </>

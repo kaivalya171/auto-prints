@@ -24,8 +24,10 @@ import {
   AlertTriangle,
   Banknote,
   ChevronDown,
+  Languages,
 } from 'lucide-react';
 import Link from 'next/link';
+import { KIOSK_COPY, KioskLang } from '@/lib/kioskTranslations';
 import { DocumentPreviewModal } from '@/components/DocumentPreviewModal';
 import { ImageScanStudio } from '@/components/ImageScanStudio';
 import {
@@ -155,6 +157,34 @@ export function CustomerKioskView({
   const [imageFitMode, setImageFitMode] = useState<ImageFitMode>('contain');
   const [imageFilterMode, setImageFilterMode] = useState<ImageFilterMode>('original');
   const [imageScalePercent, setImageScalePercent] = useState<number>(95);
+  const [lang, setLang] = useState<KioskLang>('en');
+
+  const toggleLanguage = (nextLang: KioskLang) => {
+    setLang(nextLang);
+    try {
+      localStorage.setItem('autoprints_kiosk_lang', nextLang);
+    } catch {
+      // Ignore storage failures in private browsing
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      try {
+        const saved = localStorage.getItem('autoprints_kiosk_lang');
+        if (saved === 'en' || saved === 'hi') {
+          setLang(saved);
+        }
+      } catch {}
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const t = KIOSK_COPY[lang];
 
   // Web Audio chime helper for print completion
   const playCompletionChime = () => {
@@ -737,15 +767,15 @@ export function CustomerKioskView({
                 {shop.isOpen ? (
                   <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold bg-emerald-50 px-1.5 py-0.5 rounded-md border border-emerald-200/80">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-                    Open Now
+                    {t.openNow}
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 text-amber-700 font-semibold bg-amber-50 px-1.5 py-0.5 rounded-md border border-amber-200/80">
                     <span className="w-1.5 h-1.5 rounded-full bg-amber-600"></span>
-                    Counter Paused
+                    {t.counterPaused}
                   </span>
                 )}
-                <span className="flex items-center gap-1 text-stone-500 truncate max-w-[140px] sm:max-w-xs">
+                <span className="flex items-center gap-1 text-stone-500 truncate max-w-[120px] sm:max-w-xs">
                   <MapPin className="w-3 h-3 text-orange-600 flex-shrink-0" />
                   <span>{shopLocation}</span>
                 </span>
@@ -754,7 +784,33 @@ export function CustomerKioskView({
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
-            <div className="hidden sm:flex items-center gap-1.5 text-xs text-stone-600 bg-[#FAF8F5] px-2.5 py-1.5 rounded-lg border border-stone-200">
+            <div
+              className="inline-flex items-center bg-[#FAF8F5] border border-stone-200 rounded-xl p-0.5 shadow-2xs"
+              role="group"
+              aria-label="Language"
+            >
+              <Languages className="w-3.5 h-3.5 text-orange-600 ml-2 mr-1 hidden sm:block" />
+              <button
+                type="button"
+                onClick={() => toggleLanguage('en')}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                  lang === 'en' ? 'bg-orange-600 text-white shadow-xs' : 'text-stone-600 hover:text-stone-900'
+                }`}
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleLanguage('hi')}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                  lang === 'hi' ? 'bg-orange-600 text-white shadow-xs' : 'text-stone-600 hover:text-stone-900'
+                }`}
+              >
+                हिंदी
+              </button>
+            </div>
+
+            <div className="hidden md:flex items-center gap-1.5 text-xs text-stone-600 bg-[#FAF8F5] px-2.5 py-1.5 rounded-lg border border-stone-200">
               <Printer className="w-3.5 h-3.5 text-orange-600" />
               <span className="font-medium">{shop.printerName || 'Printer Ready'}</span>
             </div>
@@ -765,16 +821,18 @@ export function CustomerKioskView({
         <div className="bg-white border-b border-stone-200/80 px-4 sm:px-6 py-2 sm:py-2.5 flex items-center justify-between text-xs">
           <div className="flex items-center gap-2.5 sm:gap-4">
             <span className="text-stone-600">
-              B&amp;W: <strong className="text-stone-900 font-bold">₹{shop.pricing.bwPerPage}</strong>/pg
+              {t.bwLabel}: <strong className="text-stone-900 font-bold">₹{shop.pricing.bwPerPage}</strong>
+              {t.perPage}
             </span>
             <span className="text-stone-300">•</span>
             <span className="text-stone-600">
-              Color: <strong className="text-orange-600 font-bold">₹{shop.pricing.colorPerPage}</strong>/pg
+              {t.colorLabel}: <strong className="text-orange-600 font-bold">₹{shop.pricing.colorPerPage}</strong>
+              {t.perPage}
             </span>
           </div>
           <span className="text-[11px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200/60 font-medium flex items-center gap-1">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Zero Data Stored</span>
+            <span>{t.autoDeleteBadge}</span>
           </span>
         </div>
 
@@ -782,12 +840,12 @@ export function CustomerKioskView({
         {!shop.isOpen && (
           <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-3 flex items-center gap-2 text-xs text-amber-900 font-semibold">
             <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0" />
-            <span>This print counter is temporarily paused by the shopkeeper. Please check with the counter staff.</span>
+            <span>{t.pausedBanner}</span>
           </div>
         )}
         {shop.noticeMessage && (
           <div className="bg-orange-50/70 border-b border-orange-200/80 px-4 sm:px-6 py-2 text-xs text-orange-900 font-medium">
-            <strong>Counter Notice:</strong> {shop.noticeMessage}
+            <strong>{t.noticePrefix}</strong> {shop.noticeMessage}
           </div>
         )}
 
@@ -820,7 +878,7 @@ export function CustomerKioskView({
                 {step > 1 ? <CheckCircle2 className="w-4 h-4 text-white" /> : '1'}
               </div>
               <span className={`text-[10px] font-bold ${step === 1 ? 'text-orange-600' : 'text-stone-500'}`}>
-                Upload
+                {t.step1Label}
               </span>
             </button>
 
@@ -843,7 +901,7 @@ export function CustomerKioskView({
                 {step > 2 ? <CheckCircle2 className="w-4 h-4 text-white" /> : '2'}
               </div>
               <span className={`text-[10px] font-bold ${step === 2 ? 'text-orange-600' : 'text-stone-500'}`}>
-                Config & Pay
+                {t.step2Label}
               </span>
             </button>
 
@@ -859,7 +917,7 @@ export function CustomerKioskView({
                 3
               </div>
               <span className={`text-[10px] font-bold ${step === 3 ? 'text-emerald-700' : 'text-stone-500'}`}>
-                Auto Print
+                {t.step3Label}
               </span>
             </div>
           </div>
@@ -878,15 +936,19 @@ export function CustomerKioskView({
                 <div className="bg-orange-50 border border-orange-200 rounded-xl p-3.5 sm:p-4 flex items-center justify-between text-xs text-orange-950 shadow-xs">
                   <div className="flex items-center gap-2.5 truncate">
                     <FileText className="w-4 h-4 sm:w-5 sm:h-5 text-orange-600 flex-shrink-0" />
-                    <span className="font-semibold truncate sm:text-sm">{fileInfo.fileName}</span>
-                    <span className="text-emerald-700 text-[11px] sm:text-xs font-bold">({fileInfo.pageCount} pgs)</span>
+                    <span className="font-semibold truncate sm:text-sm">
+                      {t.resumeBannerLabel} {fileInfo.fileName}
+                    </span>
+                    <span className="text-emerald-700 text-[11px] sm:text-xs font-bold">
+                      ({fileInfo.pageCount} {fileInfo.pageCount === 1 ? t.pageWord : t.pagesWord})
+                    </span>
                   </div>
                   <button
                     type="button"
                     onClick={() => setStep(2)}
                     className="font-bold text-orange-600 hover:text-orange-700 flex items-center gap-1 flex-shrink-0 ml-2 text-xs sm:text-sm"
                   >
-                    <span>Resume Config</span>
+                    <span>{t.resumeContinue}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -900,6 +962,7 @@ export function CustomerKioskView({
                   filterMode={imageFilterMode}
                   scalePercent={imageScalePercent}
                   isBuilding={isUploading}
+                  lang={lang}
                   onAddFiles={(files) => handleFilesSelected(files)}
                   onUpdateImages={setScannedImages}
                   onChangeLayout={setImageLayoutMode}
@@ -971,43 +1034,33 @@ export function CustomerKioskView({
                   )}
                 </div>
 
-                <h3 className="font-bold text-base sm:text-xl text-stone-900 mb-1 sm:mb-1.5">
+                <h3 className="font-bold text-lg sm:text-xl text-stone-900 mb-1 sm:mb-1.5">
                   {isUploading
-                    ? 'Extracting Document Pages...'
+                    ? t.uploadingTitle
                     : isDragging
-                    ? 'Drop File Here to Print'
-                    : 'Upload Document or Photo'}
+                    ? t.dropTitle
+                    : t.uploadTitle}
                 </h3>
-                <p className="text-xs sm:text-sm text-stone-500 max-w-sm mb-4">
-                  Self-service printing directly from your phone, tablet, or laptop
+                <p className="text-xs sm:text-sm text-stone-500 max-w-sm mb-5">
+                  {t.uploadSubtitle} ({t.upToLimit})
                 </p>
-
-                {/* File Badges */}
-                <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 mb-6 max-w-md">
-                  <span className="text-[10px] sm:text-xs bg-stone-100 text-stone-600 font-mono px-2 py-0.5 rounded border border-stone-200 font-semibold">PDF</span>
-                  <span className="text-[10px] sm:text-xs bg-stone-100 text-stone-600 font-mono px-2 py-0.5 rounded border border-stone-200 font-semibold">DOCX</span>
-                  <span className="text-[10px] sm:text-xs bg-stone-100 text-stone-600 font-mono px-2 py-0.5 rounded border border-stone-200 font-semibold">XLSX / CSV</span>
-                  <span className="text-[10px] sm:text-xs bg-stone-100 text-stone-600 font-mono px-2 py-0.5 rounded border border-stone-200 font-semibold">TXT / MD</span>
-                  <span className="text-[10px] sm:text-xs bg-stone-100 text-stone-600 font-mono px-2 py-0.5 rounded border border-stone-200 font-semibold">JPG / PNG / HEIC</span>
-                  <span className="text-[10px] sm:text-xs text-stone-500 font-medium">Up to 50MB</span>
-                </div>
 
                 {/* Primary & Camera CTAs */}
                 <div className="flex flex-col sm:flex-row items-center gap-3 w-full max-w-sm sm:max-w-md">
                   <label
                     htmlFor="file-upload"
-                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs sm:text-sm shadow-md shadow-orange-600/20 cursor-pointer active:scale-95 transition"
+                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-4 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-sm shadow-md shadow-orange-600/20 cursor-pointer active:scale-95 transition"
                   >
-                    <UploadCloud className="w-4 h-4 sm:w-5 sm:h-5" />
-                    <span>Choose File to Print</span>
+                    <UploadCloud className="w-5 h-5" />
+                    <span>{t.chooseFileBtn}</span>
                   </label>
 
                   <label
                     htmlFor="camera-upload-input"
-                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-white hover:bg-[#FAF8F5] border border-stone-300 text-xs sm:text-sm font-semibold text-stone-800 shadow-xs cursor-pointer active:scale-95 transition"
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-3.5 rounded-xl bg-white hover:bg-[#FAF8F5] border-2 border-stone-300 text-sm font-bold text-stone-800 shadow-xs cursor-pointer active:scale-95 transition"
                   >
-                    <Camera className="w-4 h-4 text-orange-600" />
-                    <span>Scan with Camera</span>
+                    <Camera className="w-5 h-5 text-orange-600" />
+                    <span>{t.scanCameraBtn}</span>
                   </label>
                 </div>
               </div>
@@ -1015,32 +1068,32 @@ export function CustomerKioskView({
 
               {/* Responsive 2-Card Assurance Row */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {/* Card 1: Student Privacy Guarantee */}
+                {/* Card 1: Privacy Guarantee */}
                 <div className="bg-emerald-50/80 border border-emerald-200/80 rounded-xl p-3.5 flex flex-col justify-between text-xs shadow-xs">
                   <div>
                     <div className="flex items-center gap-1.5 font-bold text-emerald-950">
                       <Lock className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-                      <span>100% Student Privacy</span>
+                      <span>{t.privacyTitle}</span>
                     </div>
                     <p className="text-emerald-800/80 text-[11px] leading-relaxed mt-1">
-                      Files are auto-sent directly to the printer spool and permanently wiped after print collection.
+                      {t.privacyDesc}
                     </p>
                   </div>
-                  <span className="text-[10px] text-emerald-700 font-semibold mt-2">Zero Data Retention</span>
+                  <span className="text-[10px] text-emerald-700 font-semibold mt-2">{t.privacyTag}</span>
                 </div>
 
-                {/* Card 2: Direct Hardware Spooling */}
+                {/* Card 2: No WhatsApp Needed */}
                 <div className="bg-white border border-stone-200 rounded-xl p-3.5 flex flex-col justify-between text-xs shadow-xs">
                   <div>
                     <div className="flex items-center gap-1.5 font-bold text-stone-900">
                       <Zap className="w-4 h-4 text-orange-600 flex-shrink-0" />
-                      <span>Zero WhatsApp Congestion</span>
+                      <span>{t.noWhatsappTitle}</span>
                     </div>
                     <p className="text-stone-500 text-[11px] leading-relaxed mt-1">
-                      Skip number saving, WhatsApp file compressions, and manual operator delays.
+                      {t.noWhatsappDesc}
                     </p>
                   </div>
-                  <span className="text-[10px] text-stone-600 font-semibold mt-2">Direct Local Driver</span>
+                  <span className="text-[10px] text-stone-600 font-semibold mt-2">{t.noWhatsappTag}</span>
                 </div>
               </div>
             </>
@@ -1080,7 +1133,7 @@ export function CustomerKioskView({
                         className="px-2.5 py-1.5 rounded-lg bg-orange-50 hover:bg-orange-100 border border-orange-200 text-orange-700 text-xs font-bold transition"
                         title="Add more pages, change collage layout, or resize images"
                       >
-                        Edit Layout
+                        {t.editLayoutBtn}
                       </button>
                     )}
 
@@ -1094,7 +1147,7 @@ export function CustomerKioskView({
                       className="px-2.5 py-1.5 rounded-lg bg-[#FAF8F5] hover:bg-stone-100 border border-stone-200 text-stone-600 hover:text-red-600 text-xs font-semibold transition"
                       title="Upload different file"
                     >
-                      Change
+                      {t.changeFileBtn}
                     </button>
                   </div>
                 </div>
@@ -1208,7 +1261,7 @@ export function CustomerKioskView({
                       className="text-[11px] text-orange-600 hover:text-orange-700 font-bold flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-stone-200 hover:bg-[#FAF8F5] transition shadow-2xs"
                     >
                       <Eye className="w-3.5 h-3.5" />
-                      <span>Zoom</span>
+                      <span>{t.zoomBtn}</span>
                     </button>
                   </div>
                 </div>
@@ -1218,10 +1271,10 @@ export function CustomerKioskView({
               <div className="hidden lg:flex bg-white border border-stone-200 rounded-xl p-3.5 items-center justify-between text-xs shadow-2xs">
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                  <span className="font-semibold text-stone-800">Spool Protection Active</span>
+                  <span className="font-semibold text-stone-800">{t.privacyFooterActive}</span>
                 </div>
                 <span className="text-[11px] text-stone-500 font-mono">
-                  Zero-Retention Wiped
+                  {t.autoWipeTag}
                 </span>
               </div>
             </div>
@@ -1237,15 +1290,15 @@ export function CustomerKioskView({
                     </div>
                     <div>
                       <h4 className="font-bold text-xs uppercase tracking-wider text-amber-950">
-                        Hardware Maintenance • Toner Refill in Progress
+                        {t.tonerPauseTitle}
                       </h4>
                       <p className="text-xs text-amber-900 mt-0.5">
-                        Toner cartridge replacement is currently underway (~2 mins). Payment is temporarily paused to protect student funds.
+                        {t.tonerPauseDesc}
                       </p>
                     </div>
                   </div>
                   <span className="text-[10px] bg-amber-200/80 text-amber-900 font-bold px-2.5 py-1 rounded-md border border-amber-300 whitespace-nowrap self-start sm:self-center">
-                    Resumes in ~2 min
+                    {t.resumesSoon}
                   </span>
                 </div>
               )}
@@ -1256,7 +1309,7 @@ export function CustomerKioskView({
                 {/* 1. Color Mode */}
                 <div>
                   <label className="text-xs font-bold text-stone-900 uppercase tracking-wider block mb-2">
-                    1. Color Mode
+                    {t.sec1Color}
                   </label>
                   <div className="grid grid-cols-2 gap-2.5">
                     <button
@@ -1269,11 +1322,13 @@ export function CustomerKioskView({
                       }`}
                     >
                       <div className="flex items-center justify-between mb-1">
-                        <span className="font-bold text-xs">Black & White</span>
+                        <span className="font-bold text-xs sm:text-sm">{t.bwLabel}</span>
                         {colorMode === 'bw' && <CheckCircle2 className="w-4 h-4 text-orange-600" />}
                       </div>
-                      <span className="text-base font-extrabold text-stone-900">₹{shop?.pricing.bwPerPage}/pg</span>
-                      <span className="text-[10px] text-stone-500 mt-0.5">Standard Assignment</span>
+                      <span className="text-base font-extrabold text-stone-900">
+                        ₹{shop?.pricing.bwPerPage}{t.perPage}
+                      </span>
+                      <span className="text-[10px] text-stone-500 mt-0.5">{t.bwNormalDesc}</span>
                     </button>
 
                     <button
@@ -1293,22 +1348,22 @@ export function CustomerKioskView({
                       }`}
                     >
                       <div className="flex items-center justify-between mb-1">
-                        <span className={`font-bold text-xs ${consumablesStatus?.hasColorInk === false ? 'text-stone-400' : 'text-orange-600'}`}>
-                          Full Color HD
+                        <span className={`font-bold text-xs sm:text-sm ${consumablesStatus?.hasColorInk === false ? 'text-stone-400' : 'text-orange-600'}`}>
+                          {t.colorPrintTitle}
                         </span>
                         {consumablesStatus?.hasColorInk === false ? (
                           <span className="text-[9px] bg-amber-100 text-amber-900 font-bold px-1.5 py-0.5 rounded border border-amber-200">
-                            Refilling (~5m)
+                            {t.colorRefilling}
                           </span>
                         ) : (
                           colorMode === 'color' && <CheckCircle2 className="w-4 h-4 text-orange-600" />
                         )}
                       </div>
                       <span className={`text-base font-extrabold ${consumablesStatus?.hasColorInk === false ? 'text-stone-400' : 'text-orange-600'}`}>
-                        ₹{shop?.pricing.colorPerPage}/pg
+                        ₹{shop?.pricing.colorPerPage}{t.perPage}
                       </span>
                       <span className="text-[10px] text-stone-500 mt-0.5">
-                        {consumablesStatus?.hasColorInk === false ? 'Color ink depleted' : 'Vivid Laser Printing'}
+                        {consumablesStatus?.hasColorInk === false ? t.colorRefilling : t.colorDesc}
                       </span>
                     </button>
                   </div>
@@ -1317,7 +1372,7 @@ export function CustomerKioskView({
                     <div className="mt-2.5 p-2.5 rounded-xl bg-amber-50/90 border border-amber-200 text-amber-950 text-xs flex items-start gap-2">
                       <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
                       <span className="text-[11px] leading-relaxed">
-                        <strong>Color Ink Refill in Progress:</strong> Epson liquid tanks are being replenished. Standard high-speed Black &amp; White laser printing is active and unaffected.
+                        {t.colorEmptyNote}
                       </span>
                     </div>
                   )}
@@ -1327,7 +1382,7 @@ export function CustomerKioskView({
                 <div>
                   <div className="flex items-center justify-between mb-2">
                     <label className="text-xs font-bold text-stone-900 uppercase tracking-wider">
-                      2. Number of Copies
+                      {t.sec3Copies.replace('3.', '2.')}
                     </label>
                     <div className="flex items-center gap-1">
                       {[1, 2, 3, 5, 10].map((preset) => (
@@ -1350,20 +1405,20 @@ export function CustomerKioskView({
                     <button
                       type="button"
                       onClick={() => setCopies((c) => Math.max(1, c - 1))}
-                      className="w-10 h-10 rounded-lg bg-white hover:bg-stone-100 text-stone-800 border border-stone-200 font-bold text-lg flex items-center justify-center transition active:scale-95 shadow-2xs"
+                      className="w-11 h-11 rounded-lg bg-white hover:bg-stone-100 text-stone-800 border border-stone-200 font-bold text-xl flex items-center justify-center transition active:scale-95 shadow-2xs"
                     >
                       -
                     </button>
                     <div className="flex flex-col items-center">
-                      <span className="text-base font-extrabold text-stone-900">{copies}</span>
+                      <span className="text-lg font-extrabold text-stone-900">{copies}</span>
                       <span className="text-[10px] text-stone-500 font-medium">
-                        {copies === 1 ? 'copy' : 'copies'}
+                        {copies === 1 ? t.copyWord : t.copiesWord}
                       </span>
                     </div>
                     <button
                       type="button"
                       onClick={() => setCopies((c) => c + 1)}
-                      className="w-10 h-10 rounded-lg bg-white hover:bg-stone-100 text-stone-800 border border-stone-200 font-bold text-lg flex items-center justify-center transition active:scale-95 shadow-2xs"
+                      className="w-11 h-11 rounded-lg bg-white hover:bg-stone-100 text-stone-800 border border-stone-200 font-bold text-xl flex items-center justify-center transition active:scale-95 shadow-2xs"
                     >
                       +
                     </button>
@@ -1380,14 +1435,12 @@ export function CustomerKioskView({
                     <div className="flex flex-col gap-0.5 min-w-0">
                       <span className="text-xs font-bold text-stone-900 flex items-center gap-1.5">
                         <Sliders className="w-3.5 h-3.5 text-orange-600 flex-shrink-0" />
-                        <span>More Print Settings (Sides, Pages, Size)</span>
+                        <span>{showMoreOptions ? t.lessOptionsBtn : t.moreOptionsBtn}</span>
                       </span>
                       <span className="text-[11px] text-stone-500 truncate">
-                        {sides === 'double' ? 'Both Sides' : 'One Side'} •{' '}
-                        {pageRange === 'all' ? 'All Pages' : `Pages: ${customRange || 'Custom'}`} •{' '}
-                        {pagesPerSheet} per sheet • {paperSize}
-                        {orientation === 'landscape' ? ' • Landscape' : ''}
-                        {rotation !== 0 ? ` • ${rotation}°` : ''}
+                        {sides === 'double' ? t.bothSides : t.oneSide} •{' '}
+                        {pageRange === 'all' ? t.allPagesShort : `${t.customPagesShort}: ${customRange || '-'}`} •{' '}
+                        {pagesPerSheet} {t.perSheetShort} • {paperSize}
                       </span>
                     </div>
                     <ChevronDown
@@ -1402,7 +1455,7 @@ export function CustomerKioskView({
                       {/* Print Sides */}
                       <div>
                         <label className="text-xs font-bold text-stone-900 uppercase tracking-wider block mb-2">
-                          Print Sides
+                          {t.sec2Sides.replace('2. ', '')}
                         </label>
                         <div className="grid grid-cols-2 gap-2.5">
                           <button
@@ -1415,12 +1468,13 @@ export function CustomerKioskView({
                             }`}
                           >
                             <div className="flex items-center justify-between mb-0.5">
-                              <span className="font-bold text-xs">Double Sided</span>
+                              <span className="font-bold text-xs">{t.bothSides}</span>
                               {sides === 'double' && <CheckCircle2 className="w-4 h-4 text-orange-600" />}
                             </div>
                             <span className="text-[11px] font-semibold text-stone-700">
-                              {Math.ceil(getSelectedPageCount() / 2)} sheets (2 sides/paper)
+                              {Math.ceil(getSelectedPageCount() / 2)} {t.sheetsCountWord}
                             </span>
+                            <span className="text-[10px] text-stone-500">{t.bothSidesDesc}</span>
                           </button>
 
                           <button
@@ -1433,12 +1487,13 @@ export function CustomerKioskView({
                             }`}
                           >
                             <div className="flex items-center justify-between mb-0.5">
-                              <span className="font-bold text-xs">Single Sided</span>
+                              <span className="font-bold text-xs">{t.oneSide}</span>
                               {sides === 'single' && <CheckCircle2 className="w-4 h-4 text-orange-600" />}
                             </div>
                             <span className="text-[11px] font-semibold text-stone-700">
-                              {getSelectedPageCount()} sheets (1 side/paper)
+                              {getSelectedPageCount()} {t.sheetsCountWord}
                             </span>
+                            <span className="text-[10px] text-stone-500">{t.oneSideDesc}</span>
                           </button>
                         </div>
                       </div>
@@ -1447,7 +1502,7 @@ export function CustomerKioskView({
                       {fileInfo.pageCount > 1 && (
                         <div>
                           <label className="text-xs font-bold text-stone-900 uppercase tracking-wider block mb-2">
-                            Page Selection ({getSelectedPageCount()} of {fileInfo.pageCount} pgs)
+                            {t.sec4Pages} ({getSelectedPageCount()} / {fileInfo.pageCount})
                           </label>
                           <div className="grid grid-cols-2 gap-2 mb-2">
                             <button
@@ -1462,7 +1517,7 @@ export function CustomerKioskView({
                                   : 'border-stone-200 bg-stone-100 text-stone-700 hover:bg-stone-200'
                               }`}
                             >
-                              All Pages (1-{fileInfo.pageCount})
+                              {t.allPagesBtn} (1-{fileInfo.pageCount})
                             </button>
 
                             <button
@@ -1474,7 +1529,7 @@ export function CustomerKioskView({
                                   : 'border-stone-200 bg-stone-100 text-stone-700 hover:bg-stone-200'
                               }`}
                             >
-                              Custom Range
+                              {t.customRangeBtn}
                             </button>
                           </div>
 
@@ -1482,7 +1537,7 @@ export function CustomerKioskView({
                             <div className="flex flex-col gap-2">
                               <input
                                 type="text"
-                                placeholder={`e.g. 1-3, 5 (up to page ${fileInfo.pageCount})`}
+                                placeholder={`${t.customPlaceholder} (max ${fileInfo.pageCount})`}
                                 value={customRange}
                                 onChange={(e) => setCustomRange(e.target.value)}
                                 className="bg-white border border-stone-300 focus:border-orange-600 rounded-xl px-3 py-2 text-xs text-stone-900 outline-none shadow-2xs"
@@ -1493,7 +1548,7 @@ export function CustomerKioskView({
                                   onClick={() => setCustomRange(`1-${Math.min(5, fileInfo.pageCount)}`)}
                                   className="text-[10px] bg-stone-100 hover:bg-stone-200 text-stone-700 px-2 py-0.5 rounded border border-stone-200 font-semibold"
                                 >
-                                  First {Math.min(5, fileInfo.pageCount)} Pages
+                                  {t.firstNPages} {Math.min(5, fileInfo.pageCount)}
                                 </button>
                                 <button
                                   type="button"
@@ -1504,7 +1559,7 @@ export function CustomerKioskView({
                                   }}
                                   className="text-[10px] bg-stone-100 hover:bg-stone-200 text-stone-700 px-2 py-0.5 rounded border border-stone-200 font-semibold"
                                 >
-                                  Odd Pages
+                                  {t.oddPages}
                                 </button>
                                 <button
                                   type="button"
@@ -1515,12 +1570,9 @@ export function CustomerKioskView({
                                   }}
                                   className="text-[10px] bg-stone-100 hover:bg-stone-200 text-stone-700 px-2 py-0.5 rounded border border-stone-200 font-semibold"
                                 >
-                                  Even Pages
+                                  {t.evenPages}
                                 </button>
                               </div>
-                              <span className="text-[10px] text-stone-500">
-                                Selected: <strong className="text-orange-600">{getSelectedPageCount()} pages</strong> will be spooled to the printer.
-                              </span>
                             </div>
                           )}
                         </div>
@@ -1529,13 +1581,13 @@ export function CustomerKioskView({
                       {/* Pages Per Sheet (N-Up Layout) */}
                       <div>
                         <label className="text-xs font-bold text-stone-900 uppercase tracking-wider block mb-2">
-                          Pages Per Sheet
+                          {t.sec5PerSheet}
                         </label>
                         <div className="grid grid-cols-3 gap-2">
                           {[
-                            { count: 1 as const, label: '1 Page', sub: 'Standard' },
-                            { count: 2 as const, label: '2 Pages', sub: 'Side by Side' },
-                            { count: 4 as const, label: '4 Pages', sub: '2x2 Grid' },
+                            { count: 1 as const, label: t.sheet1Label, sub: t.sheet1Sub },
+                            { count: 2 as const, label: t.sheet2Label, sub: t.sheet2Sub },
+                            { count: 4 as const, label: t.sheet4Label, sub: t.sheet4Sub },
                           ].map((item) => (
                             <button
                               key={item.count}
@@ -1557,7 +1609,7 @@ export function CustomerKioskView({
                       {/* Paper Size & Orientation / Rotate */}
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-stone-100">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-stone-800">Paper Size</span>
+                          <span className="text-xs font-semibold text-stone-800">{t.sec6PaperSize}</span>
                           <div className="flex items-center gap-1.5">
                             {(['A4', 'A3', 'Legal'] as const).map((size) => (
                               <button
@@ -1583,7 +1635,7 @@ export function CustomerKioskView({
                             className="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 border border-stone-200 text-stone-700 text-xs font-semibold flex items-center gap-1 transition"
                           >
                             <RotateCw className="w-3.5 h-3.5 text-orange-600" />
-                            <span>Rotate ({rotation}°)</span>
+                            <span>{rotation}°</span>
                           </button>
 
                           <button
@@ -1601,124 +1653,122 @@ export function CustomerKioskView({
               </div>
 
               {/* Price Calculation Bill Card */}
-              <div className="bg-white border border-stone-200 rounded-2xl p-4 flex flex-col gap-2.5 shadow-sm">
+              <div className="bg-white border border-stone-200 rounded-2xl p-4 flex flex-col gap-2 shadow-sm">
                 <div className="flex items-center justify-between text-xs text-stone-500">
                   <span>
-                    Rate: {pricingDetails.activePages} pgs × {copies} {copies === 1 ? 'copy' : 'copies'} @ ₹
-                    {colorMode === 'color' ? shop?.pricing.colorPerPage : shop?.pricing.bwPerPage}/pg
+                    {t.rateLabel} {pricingDetails.activePages} {t.pageWord} × {copies} {copies === 1 ? t.copyWord : t.copiesWord} @ ₹
+                    {colorMode === 'color' ? shop?.pricing.colorPerPage : shop?.pricing.bwPerPage}{t.perPage}
                   </span>
                   <span className="font-semibold text-stone-800">₹{pricingDetails.total}.00</span>
                 </div>
 
                 <div className="flex items-center justify-between text-xs text-stone-500">
-                  <span>Paper Consumption:</span>
+                  <span>{t.paperUsedLabel}</span>
                   <span className="text-stone-800 font-medium">
-                    {pricingDetails.sheetCount} {pricingDetails.sheetCount === 1 ? 'sheet' : 'sheets'} of {paperSize} ({sides === 'double' ? 'Duplex' : 'Single sided'})
+                    {pricingDetails.sheetCount} {pricingDetails.sheetCount === 1 ? t.sheetCountWord : t.sheetsCountWord} ({paperSize})
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between text-xs text-emerald-700 pt-1 border-t border-stone-100 font-medium">
-                  <span>Estimated print turnaround:</span>
-                  <span className="font-bold">~1-2 mins</span>
-                </div>
-
                 <div className="flex items-center justify-between pt-2 border-t border-stone-200">
-                  <span className="font-bold text-sm text-stone-800">Total Payable:</span>
+                  <span className="font-bold text-sm text-stone-800">{t.totalPayableLabel}</span>
                   <span className="font-black text-2xl text-stone-900">₹{pricingDetails.total}.00</span>
                 </div>
               </div>
 
-              {/* Instant Payment App Selection */}
-              <div className="flex flex-col gap-2">
-                <p className="text-xs text-stone-500 font-semibold text-center">
-                  Instant UPI One-Tap Payment
+              {/* Simplified Two-Choice Payment Section (Online UPI OR Cash at Counter) */}
+              <div className="flex flex-col gap-2.5">
+                <p className="text-xs text-stone-500 font-bold text-center uppercase tracking-wider">
+                  {t.payOnlineTitle}
                 </p>
-                <div className="grid grid-cols-3 gap-2">
-                  <button
-                    disabled={isProcessingPayment || consumablesStatus?.isPausedForRefill}
-                    onClick={() => handlePayUPI('PhonePe')}
-                    className="p-2.5 rounded-xl bg-white border border-stone-200 hover:border-stone-300 hover:bg-[#FAF8F5] flex flex-col items-center gap-1 text-stone-900 font-bold text-xs transition active:scale-95 disabled:opacity-50 shadow-2xs"
-                  >
-                    <span className="text-stone-900 font-bold">PhonePe</span>
-                    <span className="text-[10px] text-stone-500 font-normal">Pay ₹{estimatedPrice}</span>
-                  </button>
-
-                  <button
-                    disabled={isProcessingPayment || consumablesStatus?.isPausedForRefill}
-                    onClick={() => handlePayUPI('GPay')}
-                    className="p-2.5 rounded-xl bg-white border border-stone-200 hover:border-stone-300 hover:bg-[#FAF8F5] flex flex-col items-center gap-1 text-stone-900 font-bold text-xs transition active:scale-95 disabled:opacity-50 shadow-2xs"
-                  >
-                    <span className="text-stone-900 font-bold">GPay</span>
-                    <span className="text-[10px] text-stone-500 font-normal">Pay ₹{estimatedPrice}</span>
-                  </button>
-
-                  <button
-                    disabled={isProcessingPayment || consumablesStatus?.isPausedForRefill}
-                    onClick={() => handlePayUPI('Paytm')}
-                    className="p-2.5 rounded-xl bg-white border border-stone-200 hover:border-stone-300 hover:bg-[#FAF8F5] flex flex-col items-center gap-1 text-stone-900 font-bold text-xs transition active:scale-95 disabled:opacity-50 shadow-2xs"
-                  >
-                    <span className="text-stone-900 font-bold">Paytm</span>
-                    <span className="text-[10px] text-stone-500 font-normal">Pay ₹{estimatedPrice}</span>
-                  </button>
-                </div>
 
                 {consumablesStatus?.isPausedForRefill ? (
                   <div className="w-full bg-amber-50 border border-amber-300 text-amber-900 font-bold py-3.5 px-4 rounded-xl flex items-center justify-center gap-2 cursor-not-allowed text-xs sm:text-sm">
                     <Lock className="w-4 h-4 text-amber-700" />
-                    <span>Payment Temporarily Paused • Toner Refill (~2m)</span>
+                    <span>{t.tonerPauseTitle}</span>
                   </div>
                 ) : (
-                  <button
-                    disabled={isProcessingPayment}
-                    onClick={() => handlePayUPI('UPI Direct')}
-                    className="w-full bg-orange-600 hover:bg-orange-700 text-white font-black py-4 px-4 rounded-xl shadow-lg shadow-orange-600/25 flex items-center justify-center gap-2 active:scale-[0.98] transition disabled:opacity-50 text-sm sm:text-base tracking-wide"
-                  >
-                    {isProcessingPayment ? (
-                      <>
-                        <RefreshCw className="w-5 h-5 animate-spin" />
-                        <span>Verifying UPI Payment...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Zap className="w-5 h-5 fill-current" />
-                        <span>Pay ₹{estimatedPrice}.00 & Auto-Print</span>
-                      </>
-                    )}
-                  </button>
+                  <>
+                    {/* Choice 1: Pay Online via UPI */}
+                    <button
+                      disabled={isProcessingPayment}
+                      onClick={() => handlePayUPI('UPI Direct')}
+                      className="w-full bg-orange-600 hover:bg-orange-700 text-white font-black py-4 px-4 rounded-xl shadow-lg shadow-orange-600/25 flex items-center justify-center gap-2 active:scale-[0.98] transition disabled:opacity-50 text-base tracking-wide"
+                    >
+                      {isProcessingPayment ? (
+                        <>
+                          <RefreshCw className="w-5 h-5 animate-spin" />
+                          <span>{t.verifyingPay}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Zap className="w-5 h-5 fill-current" />
+                          <span>{t.payOnlinePrimary} (₹{estimatedPrice})</span>
+                        </>
+                      )}
+                    </button>
+
+                    {/* Quick App Shortcuts Row */}
+                    <div className="grid grid-cols-4 gap-1.5">
+                      <button
+                        type="button"
+                        disabled={isProcessingPayment}
+                        onClick={() => handlePayUPI('PhonePe')}
+                        className="py-2 rounded-lg bg-white border border-stone-200 hover:bg-[#FAF8F5] text-stone-800 font-bold text-[11px] transition active:scale-95 disabled:opacity-50"
+                      >
+                        PhonePe
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isProcessingPayment}
+                        onClick={() => handlePayUPI('GPay')}
+                        className="py-2 rounded-lg bg-white border border-stone-200 hover:bg-[#FAF8F5] text-stone-800 font-bold text-[11px] transition active:scale-95 disabled:opacity-50"
+                      >
+                        GPay
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isProcessingPayment}
+                        onClick={() => handlePayUPI('Paytm')}
+                        className="py-2 rounded-lg bg-white border border-stone-200 hover:bg-[#FAF8F5] text-stone-800 font-bold text-[11px] transition active:scale-95 disabled:opacity-50"
+                      >
+                        Paytm
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isProcessingPayment}
+                        onClick={() => handlePayUPI('UPI QR')}
+                        className="py-2 rounded-lg bg-white border border-stone-200 hover:bg-[#FAF8F5] text-orange-700 font-bold text-[11px] flex items-center justify-center gap-1 transition active:scale-95 disabled:opacity-50"
+                      >
+                        <QrCode className="w-3.5 h-3.5" />
+                        <span>QR</span>
+                      </button>
+                    </div>
+                  </>
                 )}
 
-                <button
-                  type="button"
-                  disabled={isProcessingPayment || consumablesStatus?.isPausedForRefill}
-                  onClick={() => handlePayUPI('UPI QR')}
-                  className="w-full bg-white hover:bg-[#FAF8F5] text-stone-800 border border-stone-200 font-semibold py-2.5 px-4 rounded-xl flex items-center justify-center gap-2 active:scale-[0.98] transition text-xs disabled:opacity-50 shadow-xs"
-                >
-                  <QrCode className="w-4 h-4 text-orange-600" />
-                  <span>Show Dynamic UPI QR Code (Scan with phone)</span>
-                </button>
-
-                <div className="flex items-center gap-2 my-1">
+                <div className="flex items-center gap-2 my-0.5">
                   <div className="flex-1 h-px bg-stone-200" />
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400">Or Pay Cash</span>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400">{t.orWord}</span>
                   <div className="flex-1 h-px bg-stone-200" />
                 </div>
 
+                {/* Choice 2: Pay Cash at Counter */}
                 <button
                   type="button"
                   disabled={isProcessingPayment || consumablesStatus?.isPausedForRefill}
                   onClick={handlePayCash}
-                  className="w-full bg-stone-900 hover:bg-stone-800 text-white font-bold py-3 px-4 rounded-xl flex items-center justify-between gap-2 active:scale-[0.98] transition text-xs sm:text-sm disabled:opacity-50 shadow-sm"
+                  className="w-full bg-stone-900 hover:bg-stone-800 text-white font-bold py-3.5 px-4 rounded-xl flex items-center justify-between gap-2 active:scale-[0.98] transition text-sm disabled:opacity-50 shadow-sm"
                 >
                   <span className="flex items-center gap-2">
-                    <Banknote className="w-4 h-4 text-emerald-400 flex-shrink-0" />
-                    <span>Pay ₹{estimatedPrice}.00 Cash at Counter</span>
+                    <Banknote className="w-5 h-5 text-emerald-400 flex-shrink-0" />
+                    <span>{t.payCashBtn} (₹{estimatedPrice})</span>
                   </span>
                   <span className="text-[10px] font-semibold bg-amber-500/20 text-amber-200 border border-amber-400/30 px-2 py-0.5 rounded-md">
-                    Requires Approval
+                    {t.cashBadge}
                   </span>
                 </button>
-                <p className="text-[10px] text-stone-500 text-center leading-tight">
-                  Cash orders hold safely and print only after counter operator approval.
+                <p className="text-[11px] text-stone-500 text-center leading-tight">
+                  {t.cashHint}
                 </p>
               </div>
             </div>
@@ -1742,51 +1792,51 @@ export function CustomerKioskView({
             <div className="bg-white border border-stone-200 rounded-2xl p-5 sm:p-7 shadow-sm relative overflow-hidden flex flex-col gap-5">
               {/* Top Ticket Header */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-stone-100">
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-2.5 flex-wrap">
                   <div className="inline-flex items-center gap-1.5 bg-orange-50 border border-orange-200 text-orange-700 px-3 py-1.5 rounded-lg font-bold text-xs sm:text-sm">
-                    Ticket: {activeJob.ticketNumber || '#032'}
+                    {t.ticketWord} {activeJob.ticketNumber || '#032'}
                   </div>
 
                   {activeJob.status === 'refunded' ? (
                     <span className="text-xs font-semibold text-red-700 bg-red-50 px-2.5 py-1 rounded-md border border-red-200 flex items-center gap-1">
                       <AlertTriangle className="w-3.5 h-3.5 text-red-600" />
-                      Cancelled &amp; Refunded (₹{activeJob.totalPrice})
+                      {t.statusCancelledBadge} (₹{activeJob.totalPrice})
                     </span>
                   ) : activeJob.status === 'failed' ? (
                     <span className="text-xs font-semibold text-red-700 bg-red-50 px-2.5 py-1 rounded-md border border-red-200 flex items-center gap-1">
                       <AlertTriangle className="w-3.5 h-3.5 text-red-600" />
-                      Printer Issue — Ask Counter
+                      {t.statusFailedBadge}
                     </span>
                   ) : isRejectedToUploaded ? (
                     <span className="text-xs font-semibold text-red-700 bg-red-50 px-2.5 py-1 rounded-md border border-red-200 flex items-center gap-1">
                       <AlertTriangle className="w-3.5 h-3.5 text-red-600" />
-                      Counter Approval Declined
+                      {t.statusDeclinedBadge}
                     </span>
                   ) : isAwaitingApproval ? (
                     <span className="text-xs font-semibold text-amber-800 bg-amber-50 px-2.5 py-1 rounded-md border border-amber-300 flex items-center gap-1">
                       <Clock className="w-3.5 h-3.5 text-amber-600" />
                       {isCashOrder
-                        ? `Cash: Awaiting Counter Approval (₹${activeJob.totalPrice})`
-                        : `Awaiting Counter Approval (₹${activeJob.totalPrice})`}
+                        ? `${t.statusCashWaitBadge} (₹${activeJob.totalPrice})`
+                        : `${t.statusWaitBadge} (₹${activeJob.totalPrice})`}
                     </span>
                   ) : (
                     <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200 flex items-center gap-1">
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                       {isCashOrder
-                        ? `Cash Approved (₹${activeJob.totalPrice})`
-                        : `Paid via UPI (₹${activeJob.totalPrice})`}
+                        ? `${t.statusCashPaidBadge} (₹${activeJob.totalPrice})`
+                        : `${t.statusUpiPaidBadge} (₹${activeJob.totalPrice})`}
                     </span>
                   )}
                 </div>
 
                 <div className="text-xs text-stone-500 font-mono">
                   {activeJob.status === 'refunded'
-                    ? 'Order closed by counter operator'
+                    ? t.trackPrintCancelled
                     : isRejectedToUploaded
-                    ? 'Ask counter staff or switch payment method'
+                    ? t.trackPaidDeclined
                     : isAwaitingApproval
-                    ? 'Held safely until counter operator approves'
-                    : `Transmitting payload to ${shop?.printerName || 'Counter Printer'}`}
+                    ? t.trackWaitOperator
+                    : `${shop?.printerName || t.counterDeskName}`}
                 </div>
               </div>
 
@@ -1798,31 +1848,31 @@ export function CustomerKioskView({
                   <div>
                     <h2 className="text-xl sm:text-2xl font-bold text-stone-900 tracking-tight leading-tight">
                       {activeJob.status === 'refunded'
-                        ? 'Order Cancelled & Refund Issued'
+                        ? t.headingCancelled
                         : activeJob.status === 'failed'
-                        ? 'Printer Needs Counter Attention'
+                        ? t.headingFailed
                         : isRejectedToUploaded
-                        ? 'Counter Approval Required'
+                        ? t.headingDeclined
                         : isAwaitingApproval
                         ? isCashOrder
-                          ? 'Pay Cash at Counter to Start Print'
-                          : 'Awaiting Counter Payment Approval'
+                          ? t.headingCashWait
+                          : t.headingUpiWait
                         : activeJob.status === 'completed'
-                        ? 'Print Complete — Ready for Pickup'
-                        : 'Print Job Queued and Spooling'}
+                        ? t.headingComplete
+                        : t.headingPrinting}
                     </h2>
                     <p className="text-xs sm:text-sm text-stone-500 mt-1">
                       {activeJob.status === 'refunded'
-                        ? activeJob.refundReason || 'Order cancelled by shop operator. Collect your refund at the counter.'
+                        ? activeJob.refundReason || t.subCancelled
                         : activeJob.status === 'failed'
-                        ? activeJob.errorMessage || 'Counter printer could not spool automatically. Show your ticket to the operator.'
+                        ? activeJob.errorMessage || t.subFailed
                         : isRejectedToUploaded
                         ? activeJob.errorMessage
                         : isAwaitingApproval
                         ? isCashOrder
-                          ? `Please pay ₹${activeJob.totalPrice}.00 cash at the counter and tell the operator Ticket ${activeJob.ticketNumber}. Printing will start only after counter approval.`
-                          : 'Waiting for shopkeeper approval before sending your document to the printer.'
-                        : 'Direct laser spool dispatched to counter hardware.'}
+                          ? `${t.subCashWait} (${t.ticketWord} ${activeJob.ticketNumber}, ₹${activeJob.totalPrice})`
+                          : t.subUpiWait
+                        : t.subPrinting}
                     </p>
                   </div>
 
@@ -1836,7 +1886,7 @@ export function CustomerKioskView({
                       className="self-start inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs shadow-xs transition"
                     >
                       <ArrowRight className="w-3.5 h-3.5 rotate-180" />
-                      <span>Choose Cash / UPI Again</span>
+                      <span>{t.chooseAgainBtn}</span>
                     </button>
                   )}
 
@@ -1844,11 +1894,11 @@ export function CustomerKioskView({
                   <div className="bg-[#FAF8F5] rounded-xl p-3.5 border border-stone-200 flex flex-col gap-1 text-xs">
                     <div className="font-bold text-stone-900 truncate sm:text-sm">{activeJob.fileName}</div>
                     <div className="text-stone-500 text-[11px] sm:text-xs flex items-center gap-2">
-                      <span>{activeJob.pageCount} Pages</span>
+                      <span>{activeJob.pageCount} {t.pagesWord}</span>
                       <span>•</span>
-                      <span>{activeJob.copies} {activeJob.copies === 1 ? 'Copy' : 'Copies'}</span>
+                      <span>{activeJob.copies} {activeJob.copies === 1 ? t.copyWord : t.copiesWord}</span>
                       <span>•</span>
-                      <span className="uppercase">{activeJob.colorMode}</span>
+                      <span className="uppercase">{activeJob.colorMode === 'color' ? t.colorLabel : t.bwLabel}</span>
                     </div>
                   </div>
 
@@ -1863,8 +1913,8 @@ export function CustomerKioskView({
                       <CheckCircle2 className="w-3.5 h-3.5" />
                     </div>
                     <div className="text-xs">
-                      <p className="font-bold text-stone-900">Document Uploaded</p>
-                      <p className="text-[10px] text-stone-500">Virus checked & pre-rendered</p>
+                      <p className="font-bold text-stone-900">{t.trackUploaded}</p>
+                      <p className="text-[10px] text-stone-500">{t.trackUploadedSub}</p>
                     </div>
                   </div>
 
@@ -1890,23 +1940,23 @@ export function CustomerKioskView({
                     <div className="text-xs">
                       <p className="font-bold text-stone-900">
                         {isRejectedToUploaded
-                          ? 'Payment Approval Declined'
+                          ? t.trackPaidDeclined
                           : isAwaitingApproval
                           ? isCashOrder
-                            ? `Cash Payment Pending Approval (₹${activeJob.totalPrice})`
-                            : `UPI Review Pending Approval (₹${activeJob.totalPrice})`
+                            ? `${t.trackPaidCashWait} (₹${activeJob.totalPrice})`
+                            : `${t.trackPaidUpiWait} (₹${activeJob.totalPrice})`
                           : isCashOrder
-                          ? `Cash Approved at Counter (₹${activeJob.totalPrice})`
-                          : `UPI Payment Received (₹${activeJob.totalPrice})`}
+                          ? `${t.trackPaidCashDone} (₹${activeJob.totalPrice})`
+                          : `${t.trackPaidUpiDone} (₹${activeJob.totalPrice})`}
                       </p>
                       <p className="text-[10px] text-stone-500">
                         {isRejectedToUploaded
-                          ? 'Re-submit or pay via UPI from previous step'
+                          ? t.trackDeclinedSub
                           : isAwaitingApproval
-                          ? 'Counter operator must click Approve & Print'
+                          ? t.trackWaitOperator
                           : isCashOrder
-                          ? 'Confirmed by counter operator'
-                          : 'Auto-routed to merchant account'}
+                          ? t.trackConfirmed
+                          : t.trackAutoVerified}
                       </p>
                     </div>
                   </div>
@@ -1936,22 +1986,22 @@ export function CustomerKioskView({
                       <div className="flex items-center justify-between">
                         <p className="font-bold text-stone-900">
                           {activeJob.status === 'refunded'
-                            ? 'Print Job Cancelled & Refunded'
+                            ? t.trackPrintCancelled
                             : activeJob.status === 'failed'
-                            ? 'Spooling Failed at Counter Printer'
+                            ? t.trackPrintFailed
                             : isAwaitingApproval || isRejectedToUploaded
-                            ? 'Print On Hold — Waiting for Approval'
+                            ? t.trackPrintHold
                             : activeJob.status === 'completed'
-                            ? 'Printed Successfully!'
-                            : `Printing on ${shop?.printerName || 'Counter Printer'}`}
+                            ? t.trackPrintDone
+                            : `${t.trackPrintingNow} ${shop?.printerName || t.counterDeskName}`}
                         </p>
                         <span className={`text-[10px] font-bold ${activeJob.status === 'refunded' || activeJob.status === 'failed' ? 'text-red-600' : isAwaitingApproval || isRejectedToUploaded ? 'text-amber-700' : 'text-orange-600'}`}>
                           {activeJob.status === 'refunded'
-                            ? 'REFUNDED'
+                            ? 'CANCELLED'
                             : activeJob.status === 'failed'
-                            ? 'PAUSED'
+                            ? 'RETRY'
                             : isAwaitingApproval || isRejectedToUploaded
-                            ? 'LOCKED'
+                            ? 'WAIT'
                             : activeJob.status === 'completed'
                             ? '100%'
                             : `${activeJob.progressPercent || 35}%`}
@@ -1978,12 +2028,12 @@ export function CustomerKioskView({
 
                       <p className={`text-[10px] font-semibold mt-1 ${activeJob.status === 'refunded' || activeJob.status === 'failed' ? 'text-red-600' : isAwaitingApproval || isRejectedToUploaded ? 'text-amber-700' : 'text-emerald-700'}`}>
                         {activeJob.status === 'refunded'
-                          ? `Reason: ${activeJob.refundReason || 'Cancelled at counter'}`
+                          ? `${activeJob.refundReason || t.subCancelled}`
                           : activeJob.status === 'failed'
-                          ? activeJob.errorMessage || 'Counter operator can retry or refund from the desk.'
+                          ? activeJob.errorMessage || t.subFailed
                           : isAwaitingApproval || isRejectedToUploaded
-                          ? 'Will begin automatically only after counter operator approves'
-                          : 'Direct spool transmission to local driver'}
+                          ? t.trackHoldNote
+                          : t.trackSpoolNote}
                       </p>
                     </div>
                   </div>
@@ -2008,13 +2058,13 @@ export function CustomerKioskView({
                     <div className="text-xs">
                       <p className={`font-bold ${activeJob.status === 'refunded' ? 'text-amber-700' : activeJob.status === 'completed' ? 'text-emerald-700' : 'text-stone-500'}`}>
                         {activeJob.status === 'refunded'
-                          ? `Collect ₹${activeJob.totalPrice} Cash / UPI Refund at Counter`
+                          ? `${t.trackCollectRefund} (₹${activeJob.totalPrice})`
                           : activeJob.status === 'completed'
-                          ? 'Ready for Collection at Counter'
-                          : 'Collect at Counter'}
+                          ? t.trackCollectReady
+                          : t.trackCollectWait}
                       </p>
                       <p className="text-[10px] text-stone-500">
-                        Show Ticket {activeJob.ticketNumber} to operator
+                        {t.showTicketNote} {activeJob.ticketNumber}
                       </p>
                     </div>
                   </div>
@@ -2024,9 +2074,7 @@ export function CustomerKioskView({
                   <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 flex items-center gap-2 text-xs text-emerald-800">
                     <Lock className="w-4 h-4 flex-shrink-0 text-emerald-600" />
                     <span className="text-[11px]">
-                      {activeJob.purgedAt
-                        ? 'File has been permanently wiped from servers (Zero Retention).'
-                        : 'File will be permanently wiped from server memory upon completion.'}
+                      {activeJob.purgedAt ? t.purgedDoneNote : t.purgedPendingNote}
                     </span>
                   </div>
                 </div>
@@ -2037,7 +2085,7 @@ export function CustomerKioskView({
                   <div className="bg-[#FAF8F5] border border-stone-200 rounded-2xl p-5 flex flex-col gap-4 shadow-2xs">
                     <div>
                       <span className="text-[10px] text-stone-500 uppercase tracking-wider block font-bold">
-                        Your Pickup Token
+                        {t.yourTokenLabel}
                       </span>
                       <div className="flex items-center justify-between gap-2 mt-1">
                         <span className="text-3xl font-black text-stone-900 tracking-wide">{activeJob.ticketNumber}</span>
@@ -2055,12 +2103,12 @@ export function CustomerKioskView({
                           {copiedToken ? (
                             <>
                               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                              <span className="text-emerald-700 font-bold">Copied</span>
+                              <span className="text-emerald-700 font-bold">{t.copiedBtn}</span>
                             </>
                           ) : (
                             <>
                               <Copy className="w-3.5 h-3.5 text-stone-400" />
-                              <span>Copy Token</span>
+                              <span>{t.copyTokenBtn}</span>
                             </>
                           )}
                         </button>
@@ -2068,9 +2116,9 @@ export function CustomerKioskView({
                     </div>
 
                     <div className="pt-3 border-t border-stone-200/80">
-                      <span className="text-[10px] text-stone-500 block font-medium">Counter Location</span>
-                      <span className="text-sm font-bold text-stone-800">Main Pickup Desk 1</span>
-                      <span className="text-xs text-emerald-700 block font-medium mt-0.5">Show token to operator at counter</span>
+                      <span className="text-[10px] text-stone-500 block font-medium">{t.counterDeskLabel}</span>
+                      <span className="text-sm font-bold text-stone-800">{t.counterDeskName}</span>
+                      <span className="text-xs text-emerald-700 block font-medium mt-0.5">{t.counterDeskSub}</span>
                     </div>
                   </div>
 
@@ -2085,7 +2133,7 @@ export function CustomerKioskView({
                     className="w-full bg-stone-900 hover:bg-stone-800 text-white font-bold py-3.5 rounded-xl transition text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm"
                   >
                     <RefreshCw className="w-4 h-4" />
-                    <span>Print Another Document</span>
+                    <span>{t.printAnotherBtn}</span>
                   </button>
                 </div>
               </div>
@@ -2100,18 +2148,18 @@ export function CustomerKioskView({
           <div className="fixed bottom-0 left-0 right-0 max-w-md sm:max-w-2xl md:max-w-3xl lg:hidden mx-auto bg-white/95 backdrop-blur-md border-t border-stone-200 p-3.5 sm:px-6 z-40 shadow-xl flex items-center justify-between gap-3">
             <div className="flex flex-col">
               <div className="flex items-baseline gap-1.5">
-                <span className="text-[11px] text-stone-500 font-medium">Total:</span>
+                <span className="text-[11px] text-stone-500 font-medium">{t.totalShort}</span>
                 <span className="text-xl font-black text-stone-900">₹{estimatedPrice}.00</span>
               </div>
               <span className="text-[10px] text-stone-500 font-mono">
-                {pricingDetails.activePages} pgs • {pricingDetails.sheetCount} {pricingDetails.sheetCount === 1 ? 'sheet' : 'sheets'} • {paperSize}
+                {pricingDetails.activePages} {t.pageWord} • {pricingDetails.sheetCount} {pricingDetails.sheetCount === 1 ? t.sheetCountWord : t.sheetsCountWord}
               </span>
             </div>
 
             {consumablesStatus?.isPausedForRefill ? (
               <div className="bg-amber-50 border border-amber-300 text-amber-900 font-bold py-2.5 px-3.5 rounded-xl flex items-center gap-1.5 text-xs cursor-not-allowed">
                 <Lock className="w-3.5 h-3.5 text-amber-700" />
-                <span>Refill in Progress</span>
+                <span>{t.resumesSoon}</span>
               </div>
             ) : (
               <div className="flex items-center gap-2">
@@ -2119,11 +2167,11 @@ export function CustomerKioskView({
                   type="button"
                   disabled={isProcessingPayment}
                   onClick={handlePayCash}
-                  title="Pay Cash at Counter (Requires Operator Approval)"
+                  title={t.payCashBtn}
                   className="bg-stone-900 hover:bg-stone-800 text-white font-bold py-2.5 px-3 rounded-xl shadow-xs flex items-center justify-center gap-1 text-xs active:scale-95 transition disabled:opacity-50"
                 >
                   <Banknote className="w-4 h-4 text-emerald-400" />
-                  <span>Cash</span>
+                  <span>{t.cashShort}</span>
                 </button>
                 <button
                   type="button"
@@ -2134,12 +2182,12 @@ export function CustomerKioskView({
                   {isProcessingPayment ? (
                     <>
                       <RefreshCw className="w-4 h-4 animate-spin" />
-                      <span>Wait...</span>
+                      <span>{t.waitShort}</span>
                     </>
                   ) : (
                     <>
                       <Zap className="w-4 h-4 fill-current" />
-                      <span>Pay ₹{estimatedPrice}</span>
+                      <span>{t.payShort} ₹{estimatedPrice}</span>
                       <ArrowRight className="w-4 h-4" />
                     </>
                   )}
@@ -2154,11 +2202,11 @@ export function CustomerKioskView({
           <footer className="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-white/95 backdrop-blur-md border-t border-stone-200 p-3 flex items-center justify-between text-xs text-stone-500 z-30 shadow-xs">
             <div className="flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-emerald-600"></span>
-              <span className="font-semibold text-stone-700">Auto Prints Express</span>
+              <span className="font-semibold text-stone-700">{t.footerBrand}</span>
             </div>
 
             <span className="text-[11px] text-emerald-700 font-semibold">
-              Verified QR Session
+              {t.footerVerified}
             </span>
           </footer>
         )}
@@ -2166,7 +2214,7 @@ export function CustomerKioskView({
         {/* Dynamic UPI QR Code & Intent Modal */}
         {upiModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/60 backdrop-blur-sm animate-in fade-in">
-            <div className="bg-white border border-stone-200 w-full max-w-sm rounded-2xl p-6 shadow-2xl flex flex-col items-center text-center relative text-stone-900">
+            <div className="bg-white border border-stone-200 w-full max-w-sm rounded-2xl p-6 shadow-2xl flex flex-col items-center text-center relative text-stone-900 max-h-[92vh] overflow-y-auto">
               <button
                 onClick={() => setUpiModal(null)}
                 className="absolute top-4 right-4 text-stone-400 hover:text-stone-800 p-1 text-sm font-bold"
@@ -2176,12 +2224,12 @@ export function CustomerKioskView({
               </button>
 
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-orange-50 text-orange-700 text-xs font-bold mb-3 border border-orange-200">
-                Ticket: {upiModal.ticketNumber}
+                {t.ticketWord} {upiModal.ticketNumber}
               </div>
 
-              <h3 className="font-bold text-xl text-stone-900">Scan & Pay via Any UPI</h3>
+              <h3 className="font-bold text-xl text-stone-900">{t.scanPayTitle}</h3>
               <p className="text-xs text-stone-500 mt-1 mb-2">
-                Pay to <span className="text-stone-800 font-bold">{upiModal.payeeName}</span>
+                {t.payToLabel} <span className="text-stone-800 font-bold">{upiModal.payeeName}</span>
               </p>
               <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FAF8F5] border border-stone-200 text-[11px] text-stone-700 font-mono mb-3">
                 <span>{upiModal.upiId}</span>
@@ -2195,7 +2243,7 @@ export function CustomerKioskView({
                   className="text-orange-600 font-sans font-bold hover:underline flex items-center gap-0.5 ml-1"
                 >
                   <Copy className="w-3 h-3" />
-                  <span>{copiedToken ? 'Copied' : 'Copy'}</span>
+                  <span>{copiedToken ? t.copiedBtn : t.copyBtn}</span>
                 </button>
               </div>
 
@@ -2206,24 +2254,22 @@ export function CustomerKioskView({
                   <img
                     src={upiModal.upiQrDataUrl}
                     alt="Scan UPI QR"
-                    className="w-52 h-52 object-contain"
+                    className="w-48 h-48 object-contain"
                   />
                 ) : (
-                  <div className="w-52 h-52 bg-stone-100 animate-pulse rounded-lg"></div>
+                  <div className="w-48 h-48 bg-stone-100 animate-pulse rounded-lg"></div>
                 )}
               </div>
 
-              <div className="bg-[#FAF8F5] border border-stone-200 rounded-lg px-4 py-2 w-full flex items-center justify-between mb-4 text-xs">
-                <span className="text-stone-600">Total Payable:</span>
+              <div className="bg-[#FAF8F5] border border-stone-200 rounded-lg px-4 py-2 w-full flex items-center justify-between mb-3 text-xs">
+                <span className="text-stone-600">{t.totalPayableLabel}</span>
                 <span className="text-lg font-black text-stone-900">₹{Number(upiModal.amount).toFixed(2)}</span>
               </div>
 
               {upiModal.provider === 'notification_listener' && activeJob?.status !== 'under_review' && (
                 <div className="w-full mb-3 px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-800 font-semibold flex items-center gap-2 text-left">
                   <span className="w-2 h-2 rounded-full bg-emerald-600 animate-ping flex-shrink-0"></span>
-                  <span>
-                    Soundbox Auto-Verify active: pay exact <strong>₹{Number(upiModal.amount).toFixed(2)}</strong> &amp; printing starts automatically.
-                  </span>
+                  <span>{t.soundboxAutoHint}</span>
                 </div>
               )}
 
@@ -2236,7 +2282,7 @@ export function CustomerKioskView({
                     rel="noreferrer"
                     className="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs py-2.5 rounded-lg transition flex items-center justify-center gap-1.5 shadow-sm"
                   >
-                    <span>Open UPI Gateway Checkout</span>
+                    <span>{t.openGatewayBtn}</span>
                     <ExternalLink className="w-3.5 h-3.5" />
                   </a>
                 ) : (
@@ -2245,7 +2291,7 @@ export function CustomerKioskView({
                       href={upiModal.upiLink}
                       className="bg-stone-100 hover:bg-stone-200 border border-stone-200 text-stone-800 font-bold text-xs py-2.5 px-2 rounded-lg transition flex items-center justify-center gap-1 shadow-2xs"
                     >
-                      <span>Open UPI App</span>
+                      <span>{t.openUpiAppBtn}</span>
                       <ExternalLink className="w-3.5 h-3.5 text-stone-500" />
                     </a>
                     <a
@@ -2254,7 +2300,7 @@ export function CustomerKioskView({
                       className="bg-stone-100 hover:bg-stone-200 border border-stone-200 text-stone-800 font-bold text-xs py-2.5 px-2 rounded-lg transition flex items-center justify-center gap-1 shadow-2xs"
                     >
                       <QrCode className="w-3.5 h-3.5 text-orange-600" />
-                      <span>Save QR Image</span>
+                      <span>{t.saveQrBtn}</span>
                     </a>
                   </div>
                 )}
@@ -2263,10 +2309,10 @@ export function CustomerKioskView({
                   <div className="mt-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-left">
                     <div className="flex items-center gap-2 text-amber-800 font-bold text-xs mb-1">
                       <RefreshCw className="w-3.5 h-3.5 animate-spin text-amber-600" />
-                      <span>Verifying Payment at Counter...</span>
+                      <span>{t.utrWaitTitle}</span>
                     </div>
                     <p className="text-[11px] text-amber-700 leading-relaxed">
-                      UTR <strong className="font-mono">{activeJob.utr}</strong> sent to the shopkeeper. Your print starts automatically as soon as confirmed.
+                      UTR <strong className="font-mono">{activeJob.utr}</strong> {t.utrWaitDesc}
                     </p>
                   </div>
                 ) : (
@@ -2280,12 +2326,12 @@ export function CustomerKioskView({
                         {isProcessingPayment ? (
                           <>
                             <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                            <span>Checking UPI Gateway...</span>
+                            <span>{t.checkingBtn}</span>
                           </>
                         ) : (
                           <>
                             <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>I Paid — Check Payment Status</span>
+                            <span>{t.checkPaidBtn}</span>
                           </>
                         )}
                       </button>
@@ -2293,10 +2339,8 @@ export function CustomerKioskView({
 
                     {/* 12-Digit UTR Submission Form (Direct UPI Verification) */}
                     <form onSubmit={handleSubmitUtr} className="mt-2 pt-3 border-t border-stone-200 text-left">
-                      <label className="block text-[11px] font-bold text-stone-700 mb-1">
-                        {upiModal.provider === 'direct_upi'
-                          ? 'Enter 12-Digit UTR / UPI Ref No. after paying:'
-                          : 'Or verify manually with 12-Digit UTR:'}
+                      <label className="block text-[11px] font-bold text-stone-700 mb-1.5">
+                        {upiModal.provider === 'direct_upi' ? t.utrAskDirect : t.utrAskManual}
                       </label>
                       <div className="flex gap-1.5">
                         <input
@@ -2305,7 +2349,7 @@ export function CustomerKioskView({
                           maxLength={12}
                           value={utrInput}
                           onChange={(e) => setUtrInput(e.target.value.replace(/\D/g, ''))}
-                          placeholder="e.g. 412345678901"
+                          placeholder={t.utrExample}
                           className="flex-1 bg-[#FAF8F5] border border-stone-300 rounded-lg px-2.5 py-2 text-xs font-mono font-bold text-stone-900 focus:outline-none focus:border-orange-600"
                         />
                         <button
@@ -2313,9 +2357,12 @@ export function CustomerKioskView({
                           disabled={isProcessingPayment || utrInput.length !== 12}
                           className="bg-orange-600 hover:bg-orange-700 disabled:bg-stone-300 text-white font-bold text-xs px-3 py-2 rounded-lg transition whitespace-nowrap"
                         >
-                          Verify UTR
+                          {t.utrSubmitBtn}
                         </button>
                       </div>
+                      <p className="text-[10px] text-stone-500 mt-1.5 leading-snug">
+                        {t.utrCantFindHint}
+                      </p>
                       {activeJob?.errorMessage && !utrError && (
                         <p className="text-[11px] text-red-600 font-medium mt-1.5">{activeJob.errorMessage}</p>
                       )}
