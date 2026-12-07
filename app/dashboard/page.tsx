@@ -100,6 +100,14 @@ export default function ShopOwnerDashboard() {
   // Preview Modal
   const [previewJob, setPreviewJob] = useState<Job | null>(null);
 
+  // Two-step Refund Verification Modal
+  const [refundDialog, setRefundDialog] = useState<{
+    job: Job;
+    reason: string;
+    step: 1 | 2;
+    submitting?: boolean;
+  } | null>(null);
+
   // Search & Filter
   const [searchQuery, setSearchQuery] = useState('');
   const [filterMode, setFilterMode] = useState<'all' | 'bw' | 'color'>('all');
@@ -937,8 +945,10 @@ export default function ShopOwnerDashboard() {
                       </button>
                       <button
                         onClick={() =>
-                          handleJobRecovery(currentlyPrinting.id, 'refund', {
+                          setRefundDialog({
+                            job: currentlyPrinting,
                             reason: 'Toner Depleted / Machine Jam',
+                            step: 1,
                           })
                         }
                         title="1-Click Instant UPI Refund"
@@ -1124,8 +1134,10 @@ export default function ShopOwnerDashboard() {
                               <>
                                 <button
                                   onClick={() =>
-                                    handleJobRecovery(job.id, 'refund', {
+                                    setRefundDialog({
+                                      job,
                                       reason: 'Cancelled at Counter / Refill',
+                                      step: 1,
                                     })
                                   }
                                   className="p-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 transition shadow-2xs"
@@ -1448,6 +1460,93 @@ export default function ShopOwnerDashboard() {
           )}
         </main>
       </div>
+
+      {/* Two-Step Refund Verification Modal */}
+      {refundDialog && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white border border-stone-200 rounded-2xl max-w-md w-full p-5 shadow-xl">
+            <div className="flex items-center justify-between border-b border-stone-100 pb-3 mb-4">
+              <h3 className="font-bold text-stone-900 text-base">
+                {refundDialog.step === 1
+                  ? `Refund Order ${refundDialog.job.ticketNumber} (Step 1 of 2)`
+                  : `Verify Again Before Refunding (Step 2 of 2)`}
+              </h3>
+              <button
+                onClick={() => !refundDialog.submitting && setRefundDialog(null)}
+                className="text-stone-400 hover:text-stone-700 text-lg font-bold px-2"
+              >
+                ×
+              </button>
+            </div>
+
+            {refundDialog.step === 1 ? (
+              <div className="space-y-3">
+                <div className="bg-stone-50 border border-stone-200 rounded-xl p-3 text-xs text-stone-700">
+                  <div><strong>Ticket:</strong> {refundDialog.job.ticketNumber}</div>
+                  <div><strong>Document:</strong> {refundDialog.job.fileName}</div>
+                  <div><strong>Amount:</strong> ₹{refundDialog.job.totalPrice}.00</div>
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-stone-700 block mb-1">Reason for Refund / Cancellation</label>
+                  <input
+                    type="text"
+                    value={refundDialog.reason}
+                    onChange={(e) => setRefundDialog({ ...refundDialog, reason: e.target.value })}
+                    className="w-full bg-white border border-stone-300 rounded-xl px-3 py-2 text-sm text-stone-900"
+                    placeholder="Enter refund reason"
+                  />
+                </div>
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    onClick={() => setRefundDialog(null)}
+                    className="px-4 py-2 rounded-xl border border-stone-200 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={() => setRefundDialog({ ...refundDialog, step: 2 })}
+                    className="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold"
+                  >
+                    Next: Verify Refund →
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-xs text-red-900 space-y-1">
+                  <p className="font-bold">Please verify once more before confirming:</p>
+                  <p>• Order <strong>{refundDialog.job.ticketNumber}</strong> — <strong>₹{refundDialog.job.totalPrice}.00</strong></p>
+                  <p>• Reason: <strong>{refundDialog.reason || 'Cancelled at counter'}</strong></p>
+                  <p>• This cancels printing permanently, purges the uploaded PDF, and deducts ₹{refundDialog.job.totalPrice}.00 from counter revenue.</p>
+                  <p>• Note: If paid via PhonePe, Paytm, or Direct UPI, return ₹{refundDialog.job.totalPrice}.00 manually from your UPI/merchant app or cash counter.</p>
+                </div>
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    disabled={refundDialog.submitting}
+                    onClick={() => setRefundDialog({ ...refundDialog, step: 1 })}
+                    className="px-4 py-2 rounded-xl border border-stone-200 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+                  >
+                    Back
+                  </button>
+                  <button
+                    disabled={refundDialog.submitting}
+                    onClick={async () => {
+                      setRefundDialog({ ...refundDialog, submitting: true });
+                      await handleJobRecovery(refundDialog.job.id, 'refund', {
+                        reason: refundDialog.reason || 'Cancelled at counter',
+                      });
+                      setRefundDialog(null);
+                    }}
+                    className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white text-xs font-bold"
+                  >
+                    {refundDialog.submitting ? 'Refunding...' : 'Yes, Confirm & Issue Refund'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Document Preview Modal */}
       {previewJob && (
