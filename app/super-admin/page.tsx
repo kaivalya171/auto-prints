@@ -43,7 +43,7 @@ interface AdminShopRow {
   subscriptionStatus: 'active' | 'suspended';
   planTier: 'basic' | 'pro_soundbox';
   soundboxEnabled: boolean;
-  upiGateway?: { provider?: string };
+  upiGateway?: { provider?: string; paytmMid?: string };
   isOpen?: boolean;
   isDeviceLocked: boolean;
   boundDeviceName?: string | null;
@@ -90,6 +90,7 @@ export default function SuperAdminPage() {
   const [formLocation, setFormLocation] = useState('');
   const [formUpi, setFormUpi] = useState('');
   const [formPaymentProvider, setFormPaymentProvider] = useState('notification_listener');
+  const [formPaytmMid, setFormPaytmMid] = useState('');
   const [formBwRate, setFormBwRate] = useState('2');
   const [formColorRate, setFormColorRate] = useState('10');
   const [formCustomLogin, setFormCustomLogin] = useState('');
@@ -115,6 +116,7 @@ export default function SuperAdminPage() {
   const [editColorRate, setEditColorRate] = useState('10');
   const [editDuplexExtra, setEditDuplexExtra] = useState('0');
   const [editPaymentProvider, setEditPaymentProvider] = useState('notification_listener');
+  const [editPaytmMid, setEditPaytmMid] = useState('');
   const [editIsOpen, setEditIsOpen] = useState(true);
   const [editLoginId, setEditLoginId] = useState('');
   const [editNewPassword, setEditNewPassword] = useState('');
@@ -140,6 +142,7 @@ export default function SuperAdminPage() {
     setEditPaymentProvider(
       shop.upiGateway?.provider || (shop.soundboxEnabled ? 'notification_listener' : 'direct_upi')
     );
+    setEditPaytmMid(shop.upiGateway?.paytmMid || '');
     setEditIsOpen(shop.isOpen !== false);
     setEditLoginId(shop.loginId || '');
     setEditNewPassword('');
@@ -171,6 +174,7 @@ export default function SuperAdminPage() {
           planTier: editPaymentProvider === 'notification_listener' ? 'pro_soundbox' : 'basic',
           soundboxEnabled: editPaymentProvider === 'notification_listener',
           paymentProvider: editPaymentProvider,
+          paytmMid: editPaytmMid.trim(),
           isOpen: editIsOpen,
           loginId: editLoginId.trim(),
           newPassword: editNewPassword.trim() || undefined,
@@ -263,6 +267,7 @@ export default function SuperAdminPage() {
           planTier: formPaymentProvider === 'notification_listener' ? 'pro_soundbox' : 'basic',
           soundboxEnabled: formPaymentProvider === 'notification_listener',
           paymentProvider: formPaymentProvider,
+          paytmMid: formPaytmMid.trim() || undefined,
           bwPerPage: Number(formBwRate || 2),
           colorPerPage: Number(formColorRate || 10),
           loginId: formCustomLogin || undefined,
@@ -290,6 +295,7 @@ export default function SuperAdminPage() {
       setFormPhone('');
       setFormLocation('');
       setFormUpi('');
+      setFormPaytmMid('');
       setFormCustomLogin('');
       setFormCustomPass('');
       setShowCreateForm(false);
@@ -580,6 +586,24 @@ export default function SuperAdminPage() {
                   <option value="upi_gateway_remote">Self-Hosted UPI Gateway API</option>
                 </select>
               </div>
+
+              {formPaymentProvider === 'paytm_business' && (
+                <div>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">
+                    Paytm Business Merchant ID (MID)
+                  </label>
+                  <input
+                    type="text"
+                    value={formPaytmMid}
+                    onChange={(e) => setFormPaytmMid(e.target.value)}
+                    placeholder="e.g. XyzAbc1234567890"
+                    className="w-full bg-[#FAF8F5] border border-stone-300 rounded-xl px-3 py-2 text-sm font-mono"
+                  />
+                  <p className="text-[11px] text-stone-500 mt-1">
+                    Use the Paytm Business merchant UPI ID above + its matching MID for auto-verification.
+                  </p>
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-1">B&amp;W Rate (₹/page)</label>
@@ -1044,6 +1068,24 @@ export default function SuperAdminPage() {
                   <option value="upi_gateway_remote">Self-Hosted UPI Gateway API</option>
                 </select>
               </div>
+
+              {editPaymentProvider === 'paytm_business' && (
+                <div>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">
+                    Paytm Business Merchant ID (MID)
+                  </label>
+                  <input
+                    type="text"
+                    value={editPaytmMid}
+                    onChange={(e) => setEditPaytmMid(e.target.value)}
+                    placeholder="e.g. XyzAbc1234567890"
+                    className="w-full bg-[#FAF8F5] border border-stone-300 rounded-xl px-3 py-2 text-sm font-mono"
+                  />
+                  <p className="text-[11px] text-stone-500 mt-1">
+                    Requires your Paytm Business merchant VPA above + matching MID.
+                  </p>
+                </div>
+              )}
 
               <div className="grid grid-cols-3 gap-2">
                 <div>

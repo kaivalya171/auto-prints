@@ -126,6 +126,9 @@ export async function POST(req: NextRequest) {
       ? `sbx_${crypto.randomBytes(12).toString('hex')}`
       : '';
 
+    const requestedPaytmMid =
+      typeof body.paytmMid === 'string' ? body.paytmMid.trim() : undefined;
+
     const shop = await db.upsertShop({
       slug,
       name,
@@ -144,9 +147,11 @@ export async function POST(req: NextRequest) {
               provider: 'notification_listener',
               notificationSecret,
               enableUniquePaiseOffset: true,
+              ...(requestedPaytmMid ? { paytmMid: requestedPaytmMid } : {}),
             }
           : {
               provider: finalProvider,
+              ...(requestedPaytmMid ? { paytmMid: requestedPaytmMid } : {}),
             },
       loginId,
       passwordHash: hashPassword(plainPassword),
@@ -299,7 +304,12 @@ export async function PATCH(req: NextRequest) {
       updates.passwordHash = hashPassword(String(body.newPassword).trim());
     }
 
-    if (body.paymentProvider !== undefined || body.planTier !== undefined || body.soundboxEnabled !== undefined) {
+    if (
+      body.paymentProvider !== undefined ||
+      body.planTier !== undefined ||
+      body.soundboxEnabled !== undefined ||
+      body.paytmMid !== undefined
+    ) {
       const VALID_PROVIDERS: UpiGatewayProvider[] = [
         'direct_upi',
         'notification_listener',
@@ -311,23 +321,29 @@ export async function PATCH(req: NextRequest) {
       const requestedProvider = VALID_PROVIDERS.includes(body.paymentProvider)
         ? (body.paymentProvider as UpiGatewayProvider)
         : undefined;
+      const currentGw = shop.upiGateway || { provider: 'direct_upi' };
       const nextSoundbox =
         requestedProvider !== undefined
           ? requestedProvider === 'notification_listener'
           : body.soundboxEnabled !== undefined
           ? Boolean(body.soundboxEnabled)
-          : body.planTier === 'pro_soundbox';
+          : body.planTier !== undefined
+          ? body.planTier === 'pro_soundbox'
+          : currentGw.provider === 'notification_listener';
       const nextPlan: PlanTier = nextSoundbox ? 'pro_soundbox' : 'basic';
       updates.planTier = nextPlan;
       updates.soundboxEnabled = nextSoundbox;
-      const currentGw = shop.upiGateway || { provider: 'direct_upi' };
       const finalProvider: UpiGatewayProvider =
         requestedProvider ||
-        (nextSoundbox
+        (body.soundboxEnabled === undefined && body.planTier === undefined
+          ? currentGw.provider
+          : nextSoundbox
           ? 'notification_listener'
           : currentGw.provider === 'notification_listener'
           ? 'direct_upi'
           : currentGw.provider);
+      const nextPaytmMid =
+        body.paytmMid !== undefined ? String(body.paytmMid || '').trim() : currentGw.paytmMid;
       updates.upiGateway =
         finalProvider === 'notification_listener'
           ? {
@@ -335,10 +351,12 @@ export async function PATCH(req: NextRequest) {
               provider: 'notification_listener',
               notificationSecret: currentGw.notificationSecret || `sbx_${crypto.randomBytes(12).toString('hex')}`,
               enableUniquePaiseOffset: true,
+              paytmMid: nextPaytmMid,
             }
           : {
               ...currentGw,
               provider: finalProvider,
+              paytmMid: nextPaytmMid,
             };
     }
 
