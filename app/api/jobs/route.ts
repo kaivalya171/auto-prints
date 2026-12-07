@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { ColorMode, PrintSides, PaperSize } from '@/lib/types';
-import { isSuperAdminRequest, verifyDesktopDeviceForShop } from '@/lib/auth';
+import { isSuperAdminRequest, KIOSK_COOKIE_NAME, sha256, verifyDesktopDeviceForShop } from '@/lib/auth';
 
 export async function GET(req: NextRequest) {
   try {
@@ -60,20 +60,30 @@ export async function POST(req: NextRequest) {
     if (!shop) {
       return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
     }
-    if ((shop.deviceTokenHash || shop.loginId) && !verifyDesktopDeviceForShop(req, shop)) {
-      return NextResponse.json({ error: 'Unauthorized counter device' }, { status: 401 });
-    }
 
     if (shop.subscriptionStatus === 'suspended') {
       return NextResponse.json({ error: 'This print counter is temporarily suspended' }, { status: 403 });
     }
 
-    const qrToken = req.headers.get('x-qr-token');
+    const isCounterAuthed = verifyDesktopDeviceForShop(req, shop);
+    const qrToken = req.headers.get('x-qr-token') || '';
     if (qrToken) {
       const qrSession = await db.getQrSession(qrToken);
       if (!qrSession || qrSession.shopId !== shop.id) {
         return NextResponse.json({ error: 'Invalid or expired QR session token' }, { status: 403 });
       }
+      const cookieVal = req.cookies.get(KIOSK_COOKIE_NAME)?.value || '';
+      if (qrSession.boundCookieHash && (!cookieVal || sha256(cookieVal) !== qrSession.boundCookieHash)) {
+        return NextResponse.json(
+          { error: 'QR session belongs to another device. Please scan the shop QR again.' },
+          { status: 403 }
+        );
+      }
+    } else if ((shop.deviceTokenHash || shop.loginId) && !isCounterAuthed) {
+      return NextResponse.json(
+        { error: 'Valid counter QR session required. Please scan the shop QR standee.' },
+        { status: 403 }
+      );
     }
 
     if (!shop.isOpen) {
