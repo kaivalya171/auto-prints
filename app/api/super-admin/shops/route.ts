@@ -128,6 +128,12 @@ export async function POST(req: NextRequest) {
 
     const requestedPaytmMid =
       typeof body.paytmMid === 'string' ? body.paytmMid.trim() : undefined;
+    const requestedPaytmKey =
+      typeof body.paytmMerchantKey === 'string' ? body.paytmMerchantKey.trim() : undefined;
+    const requestedPaytmWebsite =
+      typeof body.paytmWebsite === 'string' ? body.paytmWebsite.trim() : undefined;
+    const requestedPaytmEnv =
+      body.paytmEnv === 'sandbox' || body.paytmEnv === 'production' ? body.paytmEnv : undefined;
 
     const shop = await db.upsertShop({
       slug,
@@ -148,10 +154,16 @@ export async function POST(req: NextRequest) {
               notificationSecret,
               enableUniquePaiseOffset: true,
               ...(requestedPaytmMid ? { paytmMid: requestedPaytmMid } : {}),
+              ...(requestedPaytmKey ? { paytmMerchantKey: requestedPaytmKey } : {}),
+              ...(requestedPaytmWebsite ? { paytmWebsite: requestedPaytmWebsite } : {}),
+              ...(requestedPaytmEnv ? { paytmEnv: requestedPaytmEnv } : {}),
             }
           : {
               provider: finalProvider,
               ...(requestedPaytmMid ? { paytmMid: requestedPaytmMid } : {}),
+              ...(requestedPaytmKey ? { paytmMerchantKey: requestedPaytmKey } : {}),
+              ...(requestedPaytmWebsite ? { paytmWebsite: requestedPaytmWebsite } : {}),
+              ...(requestedPaytmEnv ? { paytmEnv: requestedPaytmEnv } : {}),
             },
       loginId,
       passwordHash: hashPassword(plainPassword),
@@ -308,7 +320,10 @@ export async function PATCH(req: NextRequest) {
       body.paymentProvider !== undefined ||
       body.planTier !== undefined ||
       body.soundboxEnabled !== undefined ||
-      body.paytmMid !== undefined
+      body.paytmMid !== undefined ||
+      body.paytmMerchantKey !== undefined ||
+      body.paytmWebsite !== undefined ||
+      body.paytmEnv !== undefined
     ) {
       const VALID_PROVIDERS: UpiGatewayProvider[] = [
         'direct_upi',
@@ -344,6 +359,18 @@ export async function PATCH(req: NextRequest) {
           : currentGw.provider);
       const nextPaytmMid =
         body.paytmMid !== undefined ? String(body.paytmMid || '').trim() : currentGw.paytmMid;
+      const nextPaytmKey =
+        body.paytmMerchantKey !== undefined
+          ? String(body.paytmMerchantKey || '').trim()
+          : currentGw.paytmMerchantKey;
+      const nextPaytmWebsite =
+        body.paytmWebsite !== undefined
+          ? String(body.paytmWebsite || '').trim()
+          : currentGw.paytmWebsite;
+      const nextPaytmEnv =
+        body.paytmEnv === 'sandbox' || body.paytmEnv === 'production'
+          ? body.paytmEnv
+          : currentGw.paytmEnv;
       updates.upiGateway =
         finalProvider === 'notification_listener'
           ? {
@@ -352,11 +379,17 @@ export async function PATCH(req: NextRequest) {
               notificationSecret: currentGw.notificationSecret || `sbx_${crypto.randomBytes(12).toString('hex')}`,
               enableUniquePaiseOffset: true,
               paytmMid: nextPaytmMid,
+              paytmMerchantKey: nextPaytmKey,
+              paytmWebsite: nextPaytmWebsite,
+              paytmEnv: nextPaytmEnv,
             }
           : {
               ...currentGw,
               provider: finalProvider,
               paytmMid: nextPaytmMid,
+              paytmMerchantKey: nextPaytmKey,
+              paytmWebsite: nextPaytmWebsite,
+              paytmEnv: nextPaytmEnv,
             };
     }
 

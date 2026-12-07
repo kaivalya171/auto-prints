@@ -602,10 +602,14 @@ export function CustomerKioskView({
           jobId: createdJob.id,
         });
 
-        // If hosted checkout URL is returned (e.g. PhonePe PG / remote gateway), or native UPI intent on mobile
+        // Launch hosted checkout (Paytm PG / PhonePe PG) in new tab or native UPI app on mobile
         if (paymentApp !== 'UPI QR' && typeof window !== 'undefined') {
           try {
-            window.location.href = orderData.upiLink;
+            if (orderData.paymentUrl) {
+              window.open(orderData.paymentUrl, '_blank', 'noopener,noreferrer');
+            } else {
+              window.location.href = orderData.upiLink;
+            }
           } catch (e) {
             console.warn('Could not launch native UPI intent:', e);
           }
@@ -2258,21 +2262,23 @@ export function CustomerKioskView({
               <p className="text-xs text-stone-500 mt-1 mb-2">
                 {t.payToLabel} <span className="text-stone-800 font-bold">{upiModal.payeeName}</span>
               </p>
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FAF8F5] border border-stone-200 text-[11px] text-stone-700 font-mono mb-3">
-                <span>{upiModal.upiId}</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard.writeText(upiModal.upiId);
-                    setCopiedToken(true);
-                    setTimeout(() => setCopiedToken(false), 1800);
-                  }}
-                  className="text-orange-600 font-sans font-bold hover:underline flex items-center gap-0.5 ml-1"
-                >
-                  <Copy className="w-3 h-3" />
-                  <span>{copiedToken ? t.copiedBtn : t.copyBtn}</span>
-                </button>
-              </div>
+              {upiModal.upiId && (
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FAF8F5] border border-stone-200 text-[11px] text-stone-700 font-mono mb-3">
+                  <span>{upiModal.upiId}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(upiModal.upiId);
+                      setCopiedToken(true);
+                      setTimeout(() => setCopiedToken(false), 1800);
+                    }}
+                    className="text-orange-600 font-sans font-bold hover:underline flex items-center gap-0.5 ml-1"
+                  >
+                    <Copy className="w-3 h-3" />
+                    <span>{copiedToken ? t.copiedBtn : t.copyBtn}</span>
+                  </button>
+                </div>
+              )}
 
               {/* Dynamic QR Code Frame */}
               <div className="p-2 bg-white rounded-xl shadow-md border-2 border-orange-500 mb-3">
@@ -2297,6 +2303,16 @@ export function CustomerKioskView({
                 <div className="w-full mb-3 px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-800 font-semibold flex items-center gap-2 text-left">
                   <span className="w-2 h-2 rounded-full bg-emerald-600 animate-ping flex-shrink-0"></span>
                   <span>{t.soundboxAutoHint}</span>
+                </div>
+              )}
+
+              {(upiModal.provider === 'paytm_business' ||
+                upiModal.provider === 'phonepe_pg' ||
+                upiModal.provider === 'upi_gateway_remote') &&
+                activeJob?.status !== 'under_review' && (
+                <div className="w-full mb-3 px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-800 font-semibold flex items-center gap-2 text-left">
+                  <span className="w-2 h-2 rounded-full bg-emerald-600 animate-ping flex-shrink-0"></span>
+                  <span>Auto-verifying payment every 3 seconds — print starts automatically once paid.</span>
                 </div>
               )}
 
@@ -2364,39 +2380,73 @@ export function CustomerKioskView({
                       </button>
                     )}
 
-                    {/* 12-Digit UTR Submission Form (Direct UPI Verification) */}
-                    <form onSubmit={handleSubmitUtr} className="mt-2 pt-3 border-t border-stone-200 text-left">
-                      <label className="block text-[11px] font-bold text-stone-700 mb-1.5">
-                        {upiModal.provider === 'direct_upi' ? t.utrAskDirect : t.utrAskManual}
-                      </label>
-                      <div className="flex gap-1.5">
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          maxLength={12}
-                          value={utrInput}
-                          onChange={(e) => setUtrInput(e.target.value.replace(/\D/g, ''))}
-                          placeholder={t.utrExample}
-                          className="flex-1 bg-[#FAF8F5] border border-stone-300 rounded-lg px-2.5 py-2 text-xs font-mono font-bold text-stone-900 focus:outline-none focus:border-orange-600"
-                        />
-                        <button
-                          type="submit"
-                          disabled={isProcessingPayment || utrInput.length !== 12}
-                          className="bg-orange-600 hover:bg-orange-700 disabled:bg-stone-300 text-white font-bold text-xs px-3 py-2 rounded-lg transition whitespace-nowrap"
-                        >
-                          {t.utrSubmitBtn}
-                        </button>
-                      </div>
-                      <p className="text-[10px] text-stone-500 mt-1.5 leading-snug">
-                        {t.utrCantFindHint}
-                      </p>
-                      {activeJob?.errorMessage && !utrError && (
-                        <p className="text-[11px] text-red-600 font-medium mt-1.5">{activeJob.errorMessage}</p>
-                      )}
-                      {utrError && (
-                        <p className="text-[11px] text-red-600 font-medium mt-1.5">{utrError}</p>
-                      )}
-                    </form>
+                    {/* 12-Digit UTR Submission Form (Primary for Direct UPI; collapsible backup for auto-verify gateways) */}
+                    {upiModal.provider === 'direct_upi' || upiModal.provider === 'notification_listener' ? (
+                      <form onSubmit={handleSubmitUtr} className="mt-2 pt-3 border-t border-stone-200 text-left">
+                        <label className="block text-[11px] font-bold text-stone-700 mb-1.5">
+                          {upiModal.provider === 'direct_upi' ? t.utrAskDirect : t.utrAskManual}
+                        </label>
+                        <div className="flex gap-1.5">
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={12}
+                            value={utrInput}
+                            onChange={(e) => setUtrInput(e.target.value.replace(/\D/g, ''))}
+                            placeholder={t.utrExample}
+                            className="flex-1 bg-[#FAF8F5] border border-stone-300 rounded-lg px-2.5 py-2 text-xs font-mono font-bold text-stone-900 focus:outline-none focus:border-orange-600"
+                          />
+                          <button
+                            type="submit"
+                            disabled={isProcessingPayment || utrInput.length !== 12}
+                            className="bg-orange-600 hover:bg-orange-700 disabled:bg-stone-300 text-white font-bold text-xs px-3 py-2 rounded-lg transition whitespace-nowrap"
+                          >
+                            {t.utrSubmitBtn}
+                          </button>
+                        </div>
+                        <p className="text-[10px] text-stone-500 mt-1.5 leading-snug">
+                          {t.utrCantFindHint}
+                        </p>
+                        {activeJob?.errorMessage && !utrError && (
+                          <p className="text-[11px] text-red-600 font-medium mt-1.5">{activeJob.errorMessage}</p>
+                        )}
+                        {utrError && (
+                          <p className="text-[11px] text-red-600 font-medium mt-1.5">{utrError}</p>
+                        )}
+                      </form>
+                    ) : (
+                      <details className="mt-2 pt-2.5 border-t border-stone-200 text-left">
+                        <summary className="text-[11px] font-semibold text-stone-500 cursor-pointer hover:text-stone-800 select-none">
+                          Paid already &amp; waiting? Submit 12-digit UTR manually
+                        </summary>
+                        <form onSubmit={handleSubmitUtr} className="mt-2">
+                          <div className="flex gap-1.5">
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              maxLength={12}
+                              value={utrInput}
+                              onChange={(e) => setUtrInput(e.target.value.replace(/\D/g, ''))}
+                              placeholder={t.utrExample}
+                              className="flex-1 bg-[#FAF8F5] border border-stone-300 rounded-lg px-2.5 py-2 text-xs font-mono font-bold text-stone-900 focus:outline-none focus:border-orange-600"
+                            />
+                            <button
+                              type="submit"
+                              disabled={isProcessingPayment || utrInput.length !== 12}
+                              className="bg-orange-600 hover:bg-orange-700 disabled:bg-stone-300 text-white font-bold text-xs px-3 py-2 rounded-lg transition whitespace-nowrap"
+                            >
+                              {t.utrSubmitBtn}
+                            </button>
+                          </div>
+                          {activeJob?.errorMessage && !utrError && (
+                            <p className="text-[11px] text-red-600 font-medium mt-1.5">{activeJob.errorMessage}</p>
+                          )}
+                          {utrError && (
+                            <p className="text-[11px] text-red-600 font-medium mt-1.5">{utrError}</p>
+                          )}
+                        </form>
+                      </details>
+                    )}
                   </>
                 )}
               </div>

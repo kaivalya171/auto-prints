@@ -43,7 +43,13 @@ interface AdminShopRow {
   subscriptionStatus: 'active' | 'suspended';
   planTier: 'basic' | 'pro_soundbox';
   soundboxEnabled: boolean;
-  upiGateway?: { provider?: string; paytmMid?: string };
+  upiGateway?: {
+    provider?: string;
+    paytmMid?: string;
+    paytmMerchantKey?: string;
+    paytmWebsite?: string;
+    paytmEnv?: 'production' | 'sandbox';
+  };
   isOpen?: boolean;
   isDeviceLocked: boolean;
   boundDeviceName?: string | null;
@@ -91,6 +97,9 @@ export default function SuperAdminPage() {
   const [formUpi, setFormUpi] = useState('');
   const [formPaymentProvider, setFormPaymentProvider] = useState('notification_listener');
   const [formPaytmMid, setFormPaytmMid] = useState('');
+  const [formPaytmKey, setFormPaytmKey] = useState('');
+  const [formPaytmWebsite, setFormPaytmWebsite] = useState('DEFAULT');
+  const [formPaytmEnv, setFormPaytmEnv] = useState<'production' | 'sandbox'>('production');
   const [formBwRate, setFormBwRate] = useState('2');
   const [formColorRate, setFormColorRate] = useState('10');
   const [formCustomLogin, setFormCustomLogin] = useState('');
@@ -117,6 +126,9 @@ export default function SuperAdminPage() {
   const [editDuplexExtra, setEditDuplexExtra] = useState('0');
   const [editPaymentProvider, setEditPaymentProvider] = useState('notification_listener');
   const [editPaytmMid, setEditPaytmMid] = useState('');
+  const [editPaytmKey, setEditPaytmKey] = useState('');
+  const [editPaytmWebsite, setEditPaytmWebsite] = useState('DEFAULT');
+  const [editPaytmEnv, setEditPaytmEnv] = useState<'production' | 'sandbox'>('production');
   const [editIsOpen, setEditIsOpen] = useState(true);
   const [editLoginId, setEditLoginId] = useState('');
   const [editNewPassword, setEditNewPassword] = useState('');
@@ -143,6 +155,9 @@ export default function SuperAdminPage() {
       shop.upiGateway?.provider || (shop.soundboxEnabled ? 'notification_listener' : 'direct_upi')
     );
     setEditPaytmMid(shop.upiGateway?.paytmMid || '');
+    setEditPaytmKey(shop.upiGateway?.paytmMerchantKey || '');
+    setEditPaytmWebsite(shop.upiGateway?.paytmWebsite || 'DEFAULT');
+    setEditPaytmEnv(shop.upiGateway?.paytmEnv === 'sandbox' ? 'sandbox' : 'production');
     setEditIsOpen(shop.isOpen !== false);
     setEditLoginId(shop.loginId || '');
     setEditNewPassword('');
@@ -175,6 +190,9 @@ export default function SuperAdminPage() {
           soundboxEnabled: editPaymentProvider === 'notification_listener',
           paymentProvider: editPaymentProvider,
           paytmMid: editPaytmMid.trim(),
+          paytmMerchantKey: editPaytmKey.trim(),
+          paytmWebsite: editPaytmWebsite.trim() || 'DEFAULT',
+          paytmEnv: editPaytmEnv,
           isOpen: editIsOpen,
           loginId: editLoginId.trim(),
           newPassword: editNewPassword.trim() || undefined,
@@ -268,6 +286,9 @@ export default function SuperAdminPage() {
           soundboxEnabled: formPaymentProvider === 'notification_listener',
           paymentProvider: formPaymentProvider,
           paytmMid: formPaytmMid.trim() || undefined,
+          paytmMerchantKey: formPaytmKey.trim() || undefined,
+          paytmWebsite: formPaytmWebsite.trim() || undefined,
+          paytmEnv: formPaytmEnv,
           bwPerPage: Number(formBwRate || 2),
           colorPerPage: Number(formColorRate || 10),
           loginId: formCustomLogin || undefined,
@@ -296,6 +317,9 @@ export default function SuperAdminPage() {
       setFormLocation('');
       setFormUpi('');
       setFormPaytmMid('');
+      setFormPaytmKey('');
+      setFormPaytmWebsite('DEFAULT');
+      setFormPaytmEnv('production');
       setFormCustomLogin('');
       setFormCustomPass('');
       setShowCreateForm(false);
@@ -588,19 +612,56 @@ export default function SuperAdminPage() {
               </div>
 
               {formPaymentProvider === 'paytm_business' && (
-                <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">
-                    Paytm Business Merchant ID (MID)
-                  </label>
-                  <input
-                    type="text"
-                    value={formPaytmMid}
-                    onChange={(e) => setFormPaytmMid(e.target.value)}
-                    placeholder="e.g. XyzAbc1234567890"
-                    className="w-full bg-[#FAF8F5] border border-stone-300 rounded-xl px-3 py-2 text-sm font-mono"
-                  />
-                  <p className="text-[11px] text-stone-500 mt-1">
-                    Use the Paytm Business merchant UPI ID above + its matching MID for auto-verification.
+                <div className="space-y-2.5 bg-[#FAF8F5] border border-stone-200 rounded-xl p-3">
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                      Paytm Business Merchant ID (MID)
+                    </label>
+                    <input
+                      type="text"
+                      value={formPaytmMid}
+                      onChange={(e) => setFormPaytmMid(e.target.value)}
+                      placeholder="e.g. XyzAbc1234567890"
+                      className="w-full bg-white border border-stone-300 rounded-lg px-3 py-2 text-sm font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                      Paytm Merchant Key (for Signed PG Auto-Verify)
+                    </label>
+                    <input
+                      type="password"
+                      value={formPaytmKey}
+                      onChange={(e) => setFormPaytmKey(e.target.value)}
+                      placeholder="16-char Merchant Key from Paytm Dashboard"
+                      className="w-full bg-white border border-stone-300 rounded-lg px-3 py-2 text-sm font-mono"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[11px] font-bold text-stone-700 mb-1">Website Name</label>
+                      <input
+                        type="text"
+                        value={formPaytmWebsite}
+                        onChange={(e) => setFormPaytmWebsite(e.target.value)}
+                        placeholder="DEFAULT"
+                        className="w-full bg-white border border-stone-300 rounded-lg px-2.5 py-1.5 text-xs font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-stone-700 mb-1">Environment</label>
+                      <select
+                        value={formPaytmEnv}
+                        onChange={(e) => setFormPaytmEnv(e.target.value === 'sandbox' ? 'sandbox' : 'production')}
+                        className="w-full bg-white border border-stone-300 rounded-lg px-2.5 py-1.5 text-xs"
+                      >
+                        <option value="production">Production (Live)</option>
+                        <option value="sandbox">Staging / Sandbox</option>
+                      </select>
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-stone-500">
+                    Uses signed Paytm Dynamic QR / Checkout API + v3 Order Status verification automatically.
                   </p>
                 </div>
               )}
@@ -1070,19 +1131,56 @@ export default function SuperAdminPage() {
               </div>
 
               {editPaymentProvider === 'paytm_business' && (
-                <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">
-                    Paytm Business Merchant ID (MID)
-                  </label>
-                  <input
-                    type="text"
-                    value={editPaytmMid}
-                    onChange={(e) => setEditPaytmMid(e.target.value)}
-                    placeholder="e.g. XyzAbc1234567890"
-                    className="w-full bg-[#FAF8F5] border border-stone-300 rounded-xl px-3 py-2 text-sm font-mono"
-                  />
-                  <p className="text-[11px] text-stone-500 mt-1">
-                    Requires your Paytm Business merchant VPA above + matching MID.
+                <div className="space-y-2.5 bg-[#FAF8F5] border border-stone-200 rounded-xl p-3">
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                      Paytm Business Merchant ID (MID)
+                    </label>
+                    <input
+                      type="text"
+                      value={editPaytmMid}
+                      onChange={(e) => setEditPaytmMid(e.target.value)}
+                      placeholder="e.g. XyzAbc1234567890"
+                      className="w-full bg-white border border-stone-300 rounded-lg px-3 py-2 text-sm font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                      Paytm Merchant Key (for Signed PG Auto-Verify)
+                    </label>
+                    <input
+                      type="password"
+                      value={editPaytmKey}
+                      onChange={(e) => setEditPaytmKey(e.target.value)}
+                      placeholder="16-char Merchant Key from Paytm Dashboard"
+                      className="w-full bg-white border border-stone-300 rounded-lg px-3 py-2 text-sm font-mono"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[11px] font-bold text-stone-700 mb-1">Website Name</label>
+                      <input
+                        type="text"
+                        value={editPaytmWebsite}
+                        onChange={(e) => setEditPaytmWebsite(e.target.value)}
+                        placeholder="DEFAULT"
+                        className="w-full bg-white border border-stone-300 rounded-lg px-2.5 py-1.5 text-xs font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-stone-700 mb-1">Environment</label>
+                      <select
+                        value={editPaytmEnv}
+                        onChange={(e) => setEditPaytmEnv(e.target.value === 'sandbox' ? 'sandbox' : 'production')}
+                        className="w-full bg-white border border-stone-300 rounded-lg px-2.5 py-1.5 text-xs"
+                      >
+                        <option value="production">Production (Live)</option>
+                        <option value="sandbox">Staging / Sandbox</option>
+                      </select>
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-stone-500">
+                    Uses signed Paytm Dynamic QR / Checkout API + v3 Order Status verification automatically.
                   </p>
                 </div>
               )}

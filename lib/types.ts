@@ -23,6 +23,9 @@ export type UpiGatewayProvider =
 export interface UpiGatewayConfig {
   provider: UpiGatewayProvider;
   paytmMid?: string;
+  paytmMerchantKey?: string;
+  paytmWebsite?: string;
+  paytmEnv?: 'production' | 'sandbox';
   gatewayUrl?: string;
   apiKey?: string;
   apiSecret?: string;

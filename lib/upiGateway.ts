@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import QRCode from 'qrcode';
+import PaytmChecksum from 'paytmchecksum';
 import { PrintJob, Shop, UpiGatewayConfig, UpiGatewayProvider } from './types';
 
 export const MAX_UTR_ATTEMPTS = 3;
@@ -72,14 +73,41 @@ export function resolveGatewayConfig(shop: Shop): UpiGatewayConfig {
   return { provider: 'direct_upi' };
 }
 
+export function getPaytmBaseUrl(gwConfig: UpiGatewayConfig): string {
+  return gwConfig.paytmEnv === 'sandbox'
+    ? 'https://securestage.paytmpayments.com'
+    : 'https://securegw.paytm.in';
+}
+
+export function getPaytmWebsiteName(gwConfig: UpiGatewayConfig): string {
+  const custom = String(gwConfig.paytmWebsite || '').trim();
+  if (custom) return custom;
+  return gwConfig.paytmEnv === 'sandbox' ? 'WEBSTAGING' : 'DEFAULT';
+}
+
+export function verifyPaytmCallbackSignature(
+  params: Record<string, string>,
+  merchantKey: string,
+  checksum: string
+): boolean {
+  try {
+    if (!merchantKey.trim() || !checksum.trim()) return false;
+    return PaytmChecksum.verifySignature({ ...params }, merchantKey.trim(), checksum.trim());
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Creates a UPI Gateway order:
  * - Supports self-hosted mynkdev-21/upi-gateway (/api/v1/orders)
- * - Supports native Paytm for Business, PhonePe PG v2, or Direct UPI + 12-digit UTR verification
+ * - Supports signed Paytm Payment Gateway (Dynamic QR + Initiate Transaction),
+ *   PhonePe PG v2, Notification Listener, or Direct UPI + 12-digit UTR verification
  */
 export async function createUpiGatewayOrder(
   job: PrintJob,
-  shop: Shop
+  shop: Shop,
+  appOrigin?: string
 ): Promise<CreateGatewayOrderResult> {
   const gwConfig = resolveGatewayConfig(shop);
   const defaultExpiry = new Date(Date.now() + ORDER_EXPIRY_MINUTES * 60 * 1000).toISOString();
@@ -128,8 +156,129 @@ export async function createUpiGatewayOrder(
     };
   }
 
-  // 2. Native Built-in Gateway (paytm_business, phonepe_pg, direct_upi, notification_listener)
   const orderNo = job.gatewayOrderNo || generateOrderNo();
+
+  // 2. Signed Paytm Payment Gateway (Merchant ID + Merchant Key)
+  if (gwConfig.provider === 'paytm_business' && gwConfig.paytmMid?.trim() && gwConfig.paytmMerchantKey?.trim()) {
+    const mid = gwConfig.paytmMid.trim();
+    const merchantKey = gwConfig.paytmMerchantKey.trim();
+    const baseUrl = getPaytmBaseUrl(gwConfig);
+    const posId = (shop.slug || 'COUNTER').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 20) || 'COUNTER';
+    let lastPaytmError = '';
+
+    // 2a. Try Paytm Dynamic QR API first (keeps customer in-page with scan + direct UPI app button)
+    try {
+      const qrBody = {
+        mid,
+        orderId: orderNo,
+        amount: job.totalPrice.toFixed(2),
+        businessType: 'UPI_QR_CODE',
+        posId,
+      };
+      const qrSig = await PaytmChecksum.generateSignature(JSON.stringify(qrBody), merchantKey);
+      const qrRes = await fetch(`${baseUrl}/paymentservices/qr/create`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          head: {
+            clientId: 'C11',
+            version: 'v1',
+            requestTimestamp: String(Math.floor(Date.now() / 1000)),
+            channelId: 'WEB',
+            signature: qrSig,
+          },
+          body: qrBody,
+        }),
+        signal: AbortSignal.timeout(10000),
+      });
+      const qrJson = await qrRes.json().catch(() => ({}));
+      const qrData = String(qrJson?.body?.qrData || '').trim();
+      if (qrData) {
+        const upiQrDataUrl = await QRCode.toDataURL(qrData, {
+          width: 360,
+          margin: 4,
+          errorCorrectionLevel: 'M',
+          color: { dark: '#000000', light: '#ffffff' },
+        });
+        return {
+          orderNo,
+          provider: 'paytm_business',
+          upiLink: qrData,
+          upiQrDataUrl,
+          expiresAt: defaultExpiry,
+          amount: job.totalPrice,
+        };
+      }
+      if (qrJson?.body?.resultInfo?.resultMsg) {
+        lastPaytmError = String(qrJson.body.resultInfo.resultMsg);
+      }
+    } catch (err) {
+      lastPaytmError = err instanceof Error ? err.message : 'Paytm Dynamic QR error';
+    }
+
+    // 2b. Fallback to Paytm Initiate Transaction + Hosted Checkout page
+    try {
+      const origin = (appOrigin || process.env.NEXT_PUBLIC_APP_URL || 'https://auto-prints.vercel.app').replace(/\/+$/, '');
+      const callbackUrl = `${origin}/api/payments/paytm-callback`;
+      const txnBody = {
+        requestType: 'Payment',
+        mid,
+        websiteName: getPaytmWebsiteName(gwConfig),
+        orderId: orderNo,
+        txnAmount: {
+          value: job.totalPrice.toFixed(2),
+          currency: 'INR',
+        },
+        userInfo: {
+          custId: (job.customerPhone || job.id || 'CUST_001').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'CUST_001',
+        },
+        callbackUrl,
+      };
+      const txnSig = await PaytmChecksum.generateSignature(JSON.stringify(txnBody), merchantKey);
+      const initUrl = `${baseUrl}/theia/api/v1/initiateTransaction?mid=${encodeURIComponent(mid)}&orderId=${encodeURIComponent(orderNo)}`;
+      const initRes = await fetch(initUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ head: { signature: txnSig }, body: txnBody }),
+        signal: AbortSignal.timeout(10000),
+      });
+      const initJson = await initRes.json().catch(() => ({}));
+      const txnToken = String(initJson?.body?.txnToken || '').trim();
+      if (txnToken) {
+        const paymentUrl = `${origin}/api/payments/paytm-checkout?jobId=${encodeURIComponent(job.id)}&txnToken=${encodeURIComponent(txnToken)}`;
+        const fallbackUpiLink = shop.upiId?.trim()
+          ? generateUpiIntent(shop.upiId, shop.name, job.totalPrice, orderNo, job.ticketNumber, true)
+          : paymentUrl;
+        const upiQrDataUrl = await QRCode.toDataURL(fallbackUpiLink, {
+          width: 360,
+          margin: 4,
+          errorCorrectionLevel: 'M',
+          color: { dark: '#000000', light: '#ffffff' },
+        });
+        return {
+          orderNo,
+          provider: 'paytm_business',
+          upiLink: fallbackUpiLink,
+          upiQrDataUrl,
+          paymentUrl,
+          expiresAt: defaultExpiry,
+          amount: job.totalPrice,
+        };
+      }
+      if (initJson?.body?.resultInfo?.resultMsg) {
+        lastPaytmError = String(initJson.body.resultInfo.resultMsg);
+      }
+    } catch (err) {
+      lastPaytmError = err instanceof Error ? err.message : 'Paytm Initiate Transaction error';
+    }
+
+    if (!shop.upiId?.trim()) {
+      throw new Error(`Paytm Gateway initialization failed: ${lastPaytmError || 'Verify MID and Merchant Key'}`);
+    }
+    console.warn('[Paytm PG] Falling back to local UPI intent:', lastPaytmError);
+  }
+
+  // 3. Native Built-in Gateway (paytm_business MID-only, phonepe_pg, direct_upi, notification_listener)
   const isMerchantGateway = gwConfig.provider === 'paytm_business' || gwConfig.provider === 'phonepe_pg';
   const upiLink = generateUpiIntent(shop.upiId, shop.name, job.totalPrice, orderNo, job.ticketNumber, isMerchantGateway);
   const upiQrDataUrl = await QRCode.toDataURL(upiLink, {
@@ -204,7 +353,10 @@ export async function verifyGatewayOrderStatus(
     return checkRemoteUpiGatewayOrder(orderNo, gwConfig);
   }
 
-  if (gwConfig.provider === 'paytm_business' && gwConfig.paytmMid) {
+  if (gwConfig.provider === 'paytm_business' && gwConfig.paytmMid?.trim()) {
+    if (gwConfig.paytmMerchantKey?.trim()) {
+      return checkPaytmPgOrderStatus(orderNo, job.totalPrice, gwConfig);
+    }
     return checkPaytmBusinessStatus(orderNo, job.totalPrice, gwConfig.paytmMid);
   }
 
@@ -250,8 +402,63 @@ async function checkRemoteUpiGatewayOrder(orderNo: string, gwConfig: UpiGatewayC
   }
 }
 
+async function checkPaytmPgOrderStatus(
+  orderNo: string,
+  expectedAmountInRs: number,
+  gwConfig: UpiGatewayConfig
+): Promise<VerifyGatewayStatusResult> {
+  try {
+    const mid = String(gwConfig.paytmMid || '').trim();
+    const merchantKey = String(gwConfig.paytmMerchantKey || '').trim();
+    const baseUrl = getPaytmBaseUrl(gwConfig);
+    const body = { mid, orderId: orderNo };
+    const signature = await PaytmChecksum.generateSignature(JSON.stringify(body), merchantKey);
+
+    const res = await fetch(`${baseUrl}/v3/order/status`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ head: { signature }, body }),
+      signal: AbortSignal.timeout(10000),
+    });
+    const data = await res.json().catch(() => ({}));
+    const respBody = data?.body || {};
+    const resultStatus = String(respBody?.resultInfo?.resultStatus || '');
+
+    if (resultStatus !== 'TXN_SUCCESS') {
+      return {
+        status: 'pending',
+        message: respBody?.resultInfo?.resultMsg ? String(respBody.resultInfo.resultMsg) : undefined,
+      };
+    }
+    if (String(respBody?.orderId || '') !== orderNo) {
+      return { status: 'pending', message: 'Order ID mismatch' };
+    }
+    if (!respBody?.txnAmount || toPaise(respBody.txnAmount) !== toPaise(expectedAmountInRs)) {
+      return { status: 'pending', message: 'Amount mismatch' };
+    }
+    if ((respBody?.currency || 'INR') !== 'INR') {
+      return { status: 'pending', message: 'Currency mismatch' };
+    }
+
+    const utr = String(respBody?.bankTxnId || '').trim();
+    const txnId = String(respBody?.txnId || '').trim();
+    if (!utr && !txnId) {
+      return { status: 'pending', message: 'Missing transaction reference' };
+    }
+
+    return {
+      status: 'paid',
+      utr: utr || txnId,
+      txnId: txnId || utr,
+      paymentMethod: 'Paytm PG (Auto-Verified)',
+    };
+  } catch {
+    return { status: 'pending' };
+  }
+}
+
 /**
- * Ported directly from PaytmBusinessVerifier.php (mynkdev-21/upi-gateway)
+ * Legacy unsigned MID-only fallback (PaytmBusinessVerifier.php port)
  */
 async function checkPaytmBusinessStatus(
   orderNo: string,

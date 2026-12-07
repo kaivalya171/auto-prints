@@ -25,9 +25,14 @@ export async function POST(req: NextRequest) {
     }
 
     const gwConfig = resolveGatewayConfig(shop);
+    const hasSignedPaytmPg = Boolean(
+      gwConfig.provider === 'paytm_business' &&
+        gwConfig.paytmMid?.trim() &&
+        gwConfig.paytmMerchantKey?.trim()
+    );
     const requiresLocalUpi =
       gwConfig.provider === 'direct_upi' ||
-      gwConfig.provider === 'paytm_business' ||
+      (gwConfig.provider === 'paytm_business' && !hasSignedPaytmPg) ||
       gwConfig.provider === 'notification_listener';
 
     if (requiresLocalUpi && (!shop.upiId || !shop.upiId.trim())) {
@@ -47,7 +52,8 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const gatewayOrder = await createUpiGatewayOrder(effectiveJob, shop);
+    const appOrigin = new URL(req.url).origin;
+    const gatewayOrder = await createUpiGatewayOrder(effectiveJob, shop, appOrigin);
 
     await db.updateJob(effectiveJob.id, {
       gatewayOrderNo: gatewayOrder.orderNo,
