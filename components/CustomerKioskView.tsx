@@ -23,6 +23,7 @@ import {
   RotateCw,
   AlertTriangle,
   Banknote,
+  ChevronDown,
 } from 'lucide-react';
 import Link from 'next/link';
 import { DocumentPreviewModal } from '@/components/DocumentPreviewModal';
@@ -121,6 +122,7 @@ export function CustomerKioskView({
   const [pageRange, setPageRange] = useState<'all' | 'custom'>('all');
   const [customRange, setCustomRange] = useState<string>('');
   const [paperSize, setPaperSize] = useState<'A4' | 'A3' | 'Legal'>('A4');
+  const [showMoreOptions, setShowMoreOptions] = useState(false);
 
   // Job & Payment State
   const [activeJob, setActiveJob] = useState<CurrentJob | null>(null);
@@ -1069,33 +1071,13 @@ export function CustomerKioskView({
                     </div>
                   </div>
 
-                  {/* Document Action Buttons: Orientation, Rotation & Change */}
+                  {/* Document Action Buttons: Edit Layout & Change */}
                   <div className="flex items-center gap-1.5 flex-shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setRotation((r) => ((r + 90) % 360) as 0 | 90 | 180 | 270)}
-                      className="px-2 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 border border-stone-200 text-stone-700 text-xs font-semibold flex items-center gap-1 transition shadow-2xs"
-                      title="Rotate 90 degrees"
-                    >
-                      <RotateCw className="w-3.5 h-3.5 text-orange-600" />
-                      <span className="text-[11px] font-mono">{rotation}°</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setOrientation((o) => (o === 'portrait' ? 'landscape' : 'portrait'))}
-                      className="px-2 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 border border-stone-200 text-stone-700 text-xs font-semibold flex items-center gap-1 transition shadow-2xs"
-                      title="Toggle Portrait / Landscape"
-                    >
-                      <Sliders className="w-3.5 h-3.5 text-orange-600" />
-                      <span className="text-[11px] capitalize">{orientation === 'portrait' ? 'Port' : 'Land'}</span>
-                    </button>
-
                     {scannedImages.length > 0 && (
                       <button
                         type="button"
                         onClick={() => setStep(1)}
-                        className="px-2 py-1.5 rounded-lg bg-orange-50 hover:bg-orange-100 border border-orange-200 text-orange-700 text-xs font-bold transition"
+                        className="px-2.5 py-1.5 rounded-lg bg-orange-50 hover:bg-orange-100 border border-orange-200 text-orange-700 text-xs font-bold transition"
                         title="Add more pages, change collage layout, or resize images"
                       >
                         Edit Layout
@@ -1109,7 +1091,7 @@ export function CustomerKioskView({
                         setScannedImages([]);
                         setStep(1);
                       }}
-                      className="px-2 py-1.5 rounded-lg bg-[#FAF8F5] hover:bg-stone-100 text-stone-500 hover:text-red-600 text-xs font-semibold transition"
+                      className="px-2.5 py-1.5 rounded-lg bg-[#FAF8F5] hover:bg-stone-100 border border-stone-200 text-stone-600 hover:text-red-600 text-xs font-semibold transition"
                       title="Upload different file"
                     >
                       Change
@@ -1341,57 +1323,11 @@ export function CustomerKioskView({
                   )}
                 </div>
 
-                {/* 2. Sides (Duplex - No extra charge, simple & clean) */}
-                <div>
-                  <label className="text-xs font-bold text-stone-900 uppercase tracking-wider block mb-2">
-                    2. Print Sides
-                  </label>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => setSides('double')}
-                      className={`p-3 rounded-xl border text-left flex flex-col transition ${
-                        sides === 'double'
-                          ? 'border-2 border-orange-600 bg-orange-50/40 text-stone-900 shadow-xs ring-1 ring-orange-500/20'
-                          : 'border border-stone-200 bg-white text-stone-600 hover:border-stone-300 hover:bg-[#FAF8F5]'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="font-bold text-xs">Double Sided</span>
-                        {sides === 'double' && <CheckCircle2 className="w-4 h-4 text-orange-600" />}
-                      </div>
-                      <span className="text-xs font-semibold text-stone-800">
-                        {Math.ceil(getSelectedPageCount() / 2)} sheets
-                      </span>
-                      <span className="text-[10px] text-stone-500 mt-0.5">2 sides per paper</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setSides('single')}
-                      className={`p-3 rounded-xl border text-left flex flex-col transition ${
-                        sides === 'single'
-                          ? 'border-2 border-orange-600 bg-orange-50/40 text-stone-900 shadow-xs ring-1 ring-orange-500/20'
-                          : 'border border-stone-200 bg-white text-stone-600 hover:border-stone-300 hover:bg-[#FAF8F5]'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="font-bold text-xs">Single Sided</span>
-                        {sides === 'single' && <CheckCircle2 className="w-4 h-4 text-orange-600" />}
-                      </div>
-                      <span className="text-xs font-semibold text-stone-800">
-                        {getSelectedPageCount()} sheets
-                      </span>
-                      <span className="text-[10px] text-stone-500 mt-0.5">1 side per paper</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* 3. Number of Copies */}
+                {/* 2. Number of Copies */}
                 <div>
                   <div className="flex items-center justify-between mb-2">
                     <label className="text-xs font-bold text-stone-900 uppercase tracking-wider">
-                      3. Number of Copies
+                      2. Number of Copies
                     </label>
                     <div className="flex items-center gap-1">
                       {[1, 2, 3, 5, 10].map((preset) => (
@@ -1434,136 +1370,233 @@ export function CustomerKioskView({
                   </div>
                 </div>
 
-                {/* 4. Page Range Selection (if document > 1 page) */}
-                {fileInfo.pageCount > 1 && (
-                  <div>
-                    <label className="text-xs font-bold text-stone-900 uppercase tracking-wider block mb-2">
-                      4. Page Selection ({getSelectedPageCount()} of {fileInfo.pageCount} pgs)
-                    </label>
-                    <div className="grid grid-cols-2 gap-2 mb-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPageRange('all');
-                          setCustomRange('');
-                        }}
-                        className={`py-2 px-3 rounded-xl border text-center text-xs font-bold transition ${
-                          pageRange === 'all'
-                            ? 'border-orange-600 bg-orange-600 text-white shadow-xs'
-                            : 'border-stone-200 bg-stone-100 text-stone-700 hover:bg-stone-200'
-                        }`}
-                      >
-                        All Pages (1-{fileInfo.pageCount})
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setPageRange('custom')}
-                        className={`py-2 px-3 rounded-xl border text-center text-xs font-bold transition ${
-                          pageRange === 'custom'
-                            ? 'border-orange-600 bg-orange-600 text-white shadow-xs'
-                            : 'border-stone-200 bg-stone-100 text-stone-700 hover:bg-stone-200'
-                        }`}
-                      >
-                        Custom Range
-                      </button>
+                {/* Collapsible Dropdown for Secondary Print Preferences */}
+                <div className="border border-stone-200 rounded-xl overflow-hidden bg-[#FAF8F5]">
+                  <button
+                    type="button"
+                    onClick={() => setShowMoreOptions((v) => !v)}
+                    className="w-full px-3.5 py-3 flex items-center justify-between gap-2 text-left hover:bg-stone-100/70 transition"
+                  >
+                    <div className="flex flex-col gap-0.5 min-w-0">
+                      <span className="text-xs font-bold text-stone-900 flex items-center gap-1.5">
+                        <Sliders className="w-3.5 h-3.5 text-orange-600 flex-shrink-0" />
+                        <span>More Print Settings (Sides, Pages, Size)</span>
+                      </span>
+                      <span className="text-[11px] text-stone-500 truncate">
+                        {sides === 'double' ? 'Both Sides' : 'One Side'} •{' '}
+                        {pageRange === 'all' ? 'All Pages' : `Pages: ${customRange || 'Custom'}`} •{' '}
+                        {pagesPerSheet} per sheet • {paperSize}
+                        {orientation === 'landscape' ? ' • Landscape' : ''}
+                        {rotation !== 0 ? ` • ${rotation}°` : ''}
+                      </span>
                     </div>
+                    <ChevronDown
+                      className={`w-4 h-4 text-stone-500 flex-shrink-0 transition-transform duration-200 ${
+                        showMoreOptions ? 'rotate-180 text-orange-600' : ''
+                      }`}
+                    />
+                  </button>
 
-                    {pageRange === 'custom' && (
-                      <div className="flex flex-col gap-2">
-                        <input
-                          type="text"
-                          placeholder={`e.g. 1-3, 5 (up to page ${fileInfo.pageCount})`}
-                          value={customRange}
-                          onChange={(e) => setCustomRange(e.target.value)}
-                          className="bg-white border border-stone-300 focus:border-orange-600 rounded-xl px-3 py-2 text-xs text-stone-900 outline-none shadow-2xs"
-                        />
-                        <div className="flex items-center gap-1.5 flex-wrap">
+                  {showMoreOptions && (
+                    <div className="px-3.5 pb-3.5 pt-3 border-t border-stone-200 bg-white flex flex-col gap-4">
+                      {/* Print Sides */}
+                      <div>
+                        <label className="text-xs font-bold text-stone-900 uppercase tracking-wider block mb-2">
+                          Print Sides
+                        </label>
+                        <div className="grid grid-cols-2 gap-2.5">
                           <button
                             type="button"
-                            onClick={() => setCustomRange(`1-${Math.min(5, fileInfo.pageCount)}`)}
-                            className="text-[10px] bg-stone-100 hover:bg-stone-200 text-stone-700 px-2 py-0.5 rounded border border-stone-200 font-semibold"
+                            onClick={() => setSides('double')}
+                            className={`p-2.5 rounded-xl border text-left flex flex-col transition ${
+                              sides === 'double'
+                                ? 'border-2 border-orange-600 bg-orange-50/40 text-stone-900 shadow-xs ring-1 ring-orange-500/20'
+                                : 'border border-stone-200 bg-white text-stone-600 hover:border-stone-300 hover:bg-[#FAF8F5]'
+                            }`}
                           >
-                            First {Math.min(5, fileInfo.pageCount)} Pages
+                            <div className="flex items-center justify-between mb-0.5">
+                              <span className="font-bold text-xs">Double Sided</span>
+                              {sides === 'double' && <CheckCircle2 className="w-4 h-4 text-orange-600" />}
+                            </div>
+                            <span className="text-[11px] font-semibold text-stone-700">
+                              {Math.ceil(getSelectedPageCount() / 2)} sheets (2 sides/paper)
+                            </span>
                           </button>
+
                           <button
                             type="button"
-                            onClick={() => {
-                              const odds: number[] = [];
-                              for (let i = 1; i <= fileInfo.pageCount; i += 2) odds.push(i);
-                              setCustomRange(odds.join(', '));
-                            }}
-                            className="text-[10px] bg-stone-100 hover:bg-stone-200 text-stone-700 px-2 py-0.5 rounded border border-stone-200 font-semibold"
+                            onClick={() => setSides('single')}
+                            className={`p-2.5 rounded-xl border text-left flex flex-col transition ${
+                              sides === 'single'
+                                ? 'border-2 border-orange-600 bg-orange-50/40 text-stone-900 shadow-xs ring-1 ring-orange-500/20'
+                                : 'border border-stone-200 bg-white text-stone-600 hover:border-stone-300 hover:bg-[#FAF8F5]'
+                            }`}
                           >
-                            Odd Pages
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const evens: number[] = [];
-                              for (let i = 2; i <= fileInfo.pageCount; i += 2) evens.push(i);
-                              setCustomRange(evens.join(', '));
-                            }}
-                            className="text-[10px] bg-stone-100 hover:bg-stone-200 text-stone-700 px-2 py-0.5 rounded border border-stone-200 font-semibold"
-                          >
-                            Even Pages
+                            <div className="flex items-center justify-between mb-0.5">
+                              <span className="font-bold text-xs">Single Sided</span>
+                              {sides === 'single' && <CheckCircle2 className="w-4 h-4 text-orange-600" />}
+                            </div>
+                            <span className="text-[11px] font-semibold text-stone-700">
+                              {getSelectedPageCount()} sheets (1 side/paper)
+                            </span>
                           </button>
                         </div>
-                        <span className="text-[10px] text-stone-500">
-                          Selected: <strong className="text-orange-600">{getSelectedPageCount()} pages</strong> will be spooled to the printer.
-                        </span>
                       </div>
-                    )}
-                  </div>
-                )}
 
-                {/* 5. Pages Per Sheet (N-Up Layout) */}
-                <div>
-                  <label className="text-xs font-bold text-stone-900 uppercase tracking-wider block mb-2">
-                    5. Pages Per Sheet (N-Up Layout)
-                  </label>
-                  <div className="grid grid-cols-3 gap-2">
-                    {[
-                      { count: 1 as const, label: '1 Page', sub: 'Standard' },
-                      { count: 2 as const, label: '2 Pages', sub: 'Side by Side' },
-                      { count: 4 as const, label: '4 Pages', sub: '2x2 Grid' },
-                    ].map((item) => (
-                      <button
-                        key={item.count}
-                        type="button"
-                        onClick={() => setPagesPerSheet(item.count)}
-                        className={`p-2 rounded-xl border text-center transition ${
-                          pagesPerSheet === item.count
-                            ? 'border-2 border-orange-600 bg-orange-50/40 text-stone-900 shadow-xs ring-1 ring-orange-500/20'
-                            : 'border border-stone-200 bg-white text-stone-600 hover:bg-[#FAF8F5]'
-                        }`}
-                      >
-                        <span className="font-bold text-xs block">{item.label}</span>
-                        <span className="text-[10px] text-stone-500">{item.sub}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                      {/* Page Range Selection (if document > 1 page) */}
+                      {fileInfo.pageCount > 1 && (
+                        <div>
+                          <label className="text-xs font-bold text-stone-900 uppercase tracking-wider block mb-2">
+                            Page Selection ({getSelectedPageCount()} of {fileInfo.pageCount} pgs)
+                          </label>
+                          <div className="grid grid-cols-2 gap-2 mb-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPageRange('all');
+                                setCustomRange('');
+                              }}
+                              className={`py-2 px-3 rounded-xl border text-center text-xs font-bold transition ${
+                                pageRange === 'all'
+                                  ? 'border-orange-600 bg-orange-600 text-white shadow-xs'
+                                  : 'border-stone-200 bg-stone-100 text-stone-700 hover:bg-stone-200'
+                              }`}
+                            >
+                              All Pages (1-{fileInfo.pageCount})
+                            </button>
 
-                {/* 6. Paper Specification */}
-                <div className="flex items-center justify-between pt-2 border-t border-stone-100">
-                  <span className="text-xs font-semibold text-stone-800">Paper Specification</span>
-                  <div className="flex items-center gap-1.5">
-                    {(['A4', 'A3', 'Legal'] as const).map((size) => (
-                      <button
-                        key={size}
-                        type="button"
-                        onClick={() => setPaperSize(size)}
-                        className={`text-xs px-2.5 py-1 rounded-lg font-bold transition ${
-                          paperSize === size
-                            ? 'bg-stone-900 text-white shadow-2xs'
-                            : 'text-stone-600 bg-stone-100 hover:bg-stone-200'
-                        }`}
-                      >
-                        {size}
-                      </button>
-                    ))}
-                  </div>
+                            <button
+                              type="button"
+                              onClick={() => setPageRange('custom')}
+                              className={`py-2 px-3 rounded-xl border text-center text-xs font-bold transition ${
+                                pageRange === 'custom'
+                                  ? 'border-orange-600 bg-orange-600 text-white shadow-xs'
+                                  : 'border-stone-200 bg-stone-100 text-stone-700 hover:bg-stone-200'
+                              }`}
+                            >
+                              Custom Range
+                            </button>
+                          </div>
+
+                          {pageRange === 'custom' && (
+                            <div className="flex flex-col gap-2">
+                              <input
+                                type="text"
+                                placeholder={`e.g. 1-3, 5 (up to page ${fileInfo.pageCount})`}
+                                value={customRange}
+                                onChange={(e) => setCustomRange(e.target.value)}
+                                className="bg-white border border-stone-300 focus:border-orange-600 rounded-xl px-3 py-2 text-xs text-stone-900 outline-none shadow-2xs"
+                              />
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <button
+                                  type="button"
+                                  onClick={() => setCustomRange(`1-${Math.min(5, fileInfo.pageCount)}`)}
+                                  className="text-[10px] bg-stone-100 hover:bg-stone-200 text-stone-700 px-2 py-0.5 rounded border border-stone-200 font-semibold"
+                                >
+                                  First {Math.min(5, fileInfo.pageCount)} Pages
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const odds: number[] = [];
+                                    for (let i = 1; i <= fileInfo.pageCount; i += 2) odds.push(i);
+                                    setCustomRange(odds.join(', '));
+                                  }}
+                                  className="text-[10px] bg-stone-100 hover:bg-stone-200 text-stone-700 px-2 py-0.5 rounded border border-stone-200 font-semibold"
+                                >
+                                  Odd Pages
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const evens: number[] = [];
+                                    for (let i = 2; i <= fileInfo.pageCount; i += 2) evens.push(i);
+                                    setCustomRange(evens.join(', '));
+                                  }}
+                                  className="text-[10px] bg-stone-100 hover:bg-stone-200 text-stone-700 px-2 py-0.5 rounded border border-stone-200 font-semibold"
+                                >
+                                  Even Pages
+                                </button>
+                              </div>
+                              <span className="text-[10px] text-stone-500">
+                                Selected: <strong className="text-orange-600">{getSelectedPageCount()} pages</strong> will be spooled to the printer.
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Pages Per Sheet (N-Up Layout) */}
+                      <div>
+                        <label className="text-xs font-bold text-stone-900 uppercase tracking-wider block mb-2">
+                          Pages Per Sheet
+                        </label>
+                        <div className="grid grid-cols-3 gap-2">
+                          {[
+                            { count: 1 as const, label: '1 Page', sub: 'Standard' },
+                            { count: 2 as const, label: '2 Pages', sub: 'Side by Side' },
+                            { count: 4 as const, label: '4 Pages', sub: '2x2 Grid' },
+                          ].map((item) => (
+                            <button
+                              key={item.count}
+                              type="button"
+                              onClick={() => setPagesPerSheet(item.count)}
+                              className={`p-2 rounded-xl border text-center transition ${
+                                pagesPerSheet === item.count
+                                  ? 'border-2 border-orange-600 bg-orange-50/40 text-stone-900 shadow-xs ring-1 ring-orange-500/20'
+                                  : 'border border-stone-200 bg-white text-stone-600 hover:bg-[#FAF8F5]'
+                              }`}
+                            >
+                              <span className="font-bold text-xs block">{item.label}</span>
+                              <span className="text-[10px] text-stone-500">{item.sub}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Paper Size & Orientation / Rotate */}
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-stone-100">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-stone-800">Paper Size</span>
+                          <div className="flex items-center gap-1.5">
+                            {(['A4', 'A3', 'Legal'] as const).map((size) => (
+                              <button
+                                key={size}
+                                type="button"
+                                onClick={() => setPaperSize(size)}
+                                className={`text-xs px-2.5 py-1 rounded-lg font-bold transition ${
+                                  paperSize === size
+                                    ? 'bg-stone-900 text-white shadow-2xs'
+                                    : 'text-stone-600 bg-stone-100 hover:bg-stone-200'
+                                }`}
+                              >
+                                {size}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setRotation((r) => ((r + 90) % 360) as 0 | 90 | 180 | 270)}
+                            className="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 border border-stone-200 text-stone-700 text-xs font-semibold flex items-center gap-1 transition"
+                          >
+                            <RotateCw className="w-3.5 h-3.5 text-orange-600" />
+                            <span>Rotate ({rotation}°)</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setOrientation((o) => (o === 'portrait' ? 'landscape' : 'portrait'))}
+                            className="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 border border-stone-200 text-stone-700 text-xs font-semibold transition capitalize"
+                          >
+                            {orientation}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
 

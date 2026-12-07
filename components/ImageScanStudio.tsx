@@ -18,6 +18,7 @@ import {
   Maximize2,
   RefreshCw,
   Sparkles,
+  ChevronDown,
 } from 'lucide-react';
 import {
   estimatePdfPageCount,
@@ -78,6 +79,7 @@ export function ImageScanStudio({
   onClearAll,
 }: ImageScanStudioProps) {
   const [previewSheetIdx, setPreviewSheetIdx] = useState(0);
+  const [showResizeOptions, setShowResizeOptions] = useState(false);
 
   const totalSheets = Math.max(1, estimatePdfPageCount(images.length, layoutMode));
   const safeSheetIdx = Math.min(previewSheetIdx, totalSheets - 1);
@@ -283,13 +285,15 @@ export function ImageScanStudio({
             </div>
           </div>
 
-          {/* 2. Document Type / Collage Layout Selector */}
+          {/* 2. Document Type / Collage Layout Dropdown + Quick Presets */}
           <div>
-            <label className="text-xs font-bold text-stone-900 uppercase tracking-wider block mb-2">
-              2. Document Type / Collage Layout
+            <label htmlFor="studio-layout-select" className="text-xs font-bold text-stone-900 uppercase tracking-wider block mb-2">
+              2. Document Type / Print Layout
             </label>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {LAYOUT_OPTIONS.map((opt) => {
+            <div className="grid grid-cols-3 gap-2 mb-2.5">
+              {LAYOUT_OPTIONS.filter((o) =>
+                o.id === 'single_full' || o.id === 'id_card_dual' || o.id === 'passport_grid'
+              ).map((opt) => {
                 const Icon = opt.icon;
                 const active = layoutMode === opt.id;
                 return (
@@ -306,109 +310,151 @@ export function ImageScanStudio({
                         : 'border-stone-200 bg-white hover:bg-[#FAF8F5] text-stone-700'
                     }`}
                   >
-                    <div className="flex items-center justify-between">
-                      <Icon className={`w-4 h-4 ${active ? 'text-orange-600' : 'text-stone-500'}`} />
-                      {active && (
-                        <span className="w-2 h-2 rounded-full bg-orange-600"></span>
-                      )}
-                    </div>
+                    <Icon className={`w-4 h-4 ${active ? 'text-orange-600' : 'text-stone-500'}`} />
                     <span className="text-xs font-bold leading-tight">{opt.label}</span>
-                    <span className="text-[10px] text-stone-500 leading-tight">{opt.desc}</span>
                   </button>
                 );
               })}
             </div>
+
+            <div className="relative">
+              <select
+                id="studio-layout-select"
+                value={layoutMode}
+                onChange={(e) => {
+                  onChangeLayout(e.target.value as ImageLayoutMode);
+                  setPreviewSheetIdx(0);
+                }}
+                className="w-full appearance-none bg-[#FAF8F5] border border-stone-200 focus:border-orange-600 rounded-xl px-3.5 py-2.5 pr-9 text-xs font-bold text-stone-800 outline-none cursor-pointer"
+              >
+                {LAYOUT_OPTIONS.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.label} — {opt.desc}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="w-4 h-4 text-stone-500 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
+            </div>
           </div>
 
-          {/* 3. Resize & Fit Mode */}
-          <div className="bg-[#FAF8F5] border border-stone-200 rounded-xl p-3.5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <label className="text-xs font-bold text-stone-900 flex items-center gap-1.5">
-                <Maximize2 className="w-3.5 h-3.5 text-orange-600" />
-                <span>3. Image Size on Paper: {scalePercent}%</span>
-              </label>
-              <div className="flex items-center gap-1">
-                {[50, 75, 100].map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => onChangeScale(preset)}
-                    className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${
-                      scalePercent === preset
-                        ? 'bg-orange-600 text-white border-orange-600'
-                        : 'bg-white text-stone-600 border-stone-200 hover:bg-stone-100'
-                    }`}
-                  >
-                    {preset}%
-                  </button>
-                ))}
+          {/* 3. Resize, Crop & Filter Preferences (Collapsible Dropdown) */}
+          <div className="bg-[#FAF8F5] border border-stone-200 rounded-xl overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setShowResizeOptions((v) => !v)}
+              className="w-full px-3.5 py-3 flex items-center justify-between gap-2 text-left hover:bg-stone-100/70 transition"
+            >
+              <div className="flex flex-col gap-0.5 min-w-0">
+                <span className="text-xs font-bold text-stone-900 flex items-center gap-1.5">
+                  <Maximize2 className="w-3.5 h-3.5 text-orange-600 flex-shrink-0" />
+                  <span>Adjust Size, Crop &amp; Scan Filter</span>
+                </span>
+                <span className="text-[11px] text-stone-500 truncate">
+                  Size: {scalePercent}% • {fitMode === 'contain' ? 'Fit Whole Image' : 'Fill / Crop'} •{' '}
+                  {filterMode === 'scan_bw'
+                    ? 'Doc Scan B&W'
+                    : filterMode === 'high_contrast'
+                    ? 'Crisp Color'
+                    : 'Original'}
+                </span>
               </div>
-            </div>
+              <ChevronDown
+                className={`w-4 h-4 text-stone-500 flex-shrink-0 transition-transform duration-200 ${
+                  showResizeOptions ? 'rotate-180 text-orange-600' : ''
+                }`}
+              />
+            </button>
 
-            <input
-              type="range"
-              min={30}
-              max={100}
-              step={5}
-              value={scalePercent}
-              onChange={(e) => onChangeScale(Number(e.target.value))}
-              className="w-full accent-orange-600 cursor-pointer"
-            />
+            {showResizeOptions && (
+              <div className="px-3.5 pb-3.5 pt-3 border-t border-stone-200 bg-white space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-stone-900">
+                    Image Size on Paper: {scalePercent}%
+                  </label>
+                  <div className="flex items-center gap-1">
+                    {[50, 75, 100].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => onChangeScale(preset)}
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${
+                          scalePercent === preset
+                            ? 'bg-orange-600 text-white border-orange-600'
+                            : 'bg-white text-stone-600 border-stone-200 hover:bg-stone-100'
+                        }`}
+                      >
+                        {preset}%
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
-            <div className="flex items-center justify-between gap-2 pt-1 border-t border-stone-200/80">
-              <span className="text-[11px] font-semibold text-stone-600">Crop / Fit Behavior:</span>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => onChangeFit('contain')}
-                  className={`text-[11px] font-bold px-2.5 py-1 rounded-lg border ${
-                    fitMode === 'contain'
-                      ? 'bg-stone-900 text-white border-stone-900'
-                      : 'bg-white text-stone-700 border-stone-200'
-                  }`}
-                >
-                  Fit Whole Image
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onChangeFit('cover')}
-                  className={`text-[11px] font-bold px-2.5 py-1 rounded-lg border ${
-                    fitMode === 'cover'
-                      ? 'bg-stone-900 text-white border-stone-900'
-                      : 'bg-white text-stone-700 border-stone-200'
-                  }`}
-                >
-                  Fill / Crop Slot
-                </button>
+                <input
+                  type="range"
+                  min={30}
+                  max={100}
+                  step={5}
+                  value={scalePercent}
+                  onChange={(e) => onChangeScale(Number(e.target.value))}
+                  className="w-full accent-orange-600 cursor-pointer"
+                />
+
+                <div className="flex items-center justify-between gap-2 pt-1 border-t border-stone-200/80">
+                  <span className="text-[11px] font-semibold text-stone-600">Crop / Fit Behavior:</span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onChangeFit('contain')}
+                      className={`text-[11px] font-bold px-2.5 py-1 rounded-lg border ${
+                        fitMode === 'contain'
+                          ? 'bg-stone-900 text-white border-stone-900'
+                          : 'bg-white text-stone-700 border-stone-200'
+                      }`}
+                    >
+                      Fit Whole Image
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onChangeFit('cover')}
+                      className={`text-[11px] font-bold px-2.5 py-1 rounded-lg border ${
+                        fitMode === 'cover'
+                          ? 'bg-stone-900 text-white border-stone-900'
+                          : 'bg-white text-stone-700 border-stone-200'
+                      }`}
+                    >
+                      Fill / Crop Slot
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-stone-200/80">
+                  <span className="text-[11px] font-semibold text-stone-600 flex items-center gap-1">
+                    <Sparkles className="w-3.5 h-3.5 text-orange-600" />
+                    Document Clarity Filter:
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {[
+                      { id: 'original' as const, label: 'Original' },
+                      { id: 'scan_bw' as const, label: 'Doc Scan B&W' },
+                      { id: 'high_contrast' as const, label: 'Crisp Color' },
+                    ].map((flt) => (
+                      <button
+                        key={flt.id}
+                        type="button"
+                        onClick={() => onChangeFilter(flt.id)}
+                        className={`text-[11px] font-bold px-2.5 py-1 rounded-lg border ${
+                          filterMode === flt.id
+                            ? 'bg-orange-600 text-white border-orange-600'
+                            : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-100'
+                        }`}
+                      >
+                        {flt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
-            </div>
-
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-stone-200/80">
-              <span className="text-[11px] font-semibold text-stone-600 flex items-center gap-1">
-                <Sparkles className="w-3.5 h-3.5 text-orange-600" />
-                Document Clarity Filter:
-              </span>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {[
-                  { id: 'original' as const, label: 'Original' },
-                  { id: 'scan_bw' as const, label: 'Doc Scan B&W' },
-                  { id: 'high_contrast' as const, label: 'Crisp Color' },
-                ].map((flt) => (
-                  <button
-                    key={flt.id}
-                    type="button"
-                    onClick={() => onChangeFilter(flt.id)}
-                    className={`text-[11px] font-bold px-2.5 py-1 rounded-lg border ${
-                      filterMode === flt.id
-                        ? 'bg-orange-600 text-white border-orange-600'
-                        : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-100'
-                    }`}
-                  >
-                    {flt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
+            )}
           </div>
         </div>
 
