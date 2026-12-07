@@ -17,7 +17,8 @@ export type UpiGatewayProvider =
   | 'paytm_business'
   | 'upi_gateway_remote'
   | 'phonepe_pg'
-  | 'notification_listener';
+  | 'notification_listener'
+  | 'cash';
 
 export interface UpiGatewayConfig {
   provider: UpiGatewayProvider;

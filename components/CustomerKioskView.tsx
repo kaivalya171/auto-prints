@@ -22,6 +22,7 @@ import {
   X,
   RotateCw,
   AlertTriangle,
+  Banknote,
 } from 'lucide-react';
 import Link from 'next/link';
 import { DocumentPreviewModal } from '@/components/DocumentPreviewModal';
@@ -78,6 +79,7 @@ interface CurrentJob {
   pageCount: number;
   progressPercent?: number;
   paymentMethod?: string;
+  gatewayProvider?: string;
   utr?: string;
   errorMessage?: string;
   refundReason?: string;
@@ -500,18 +502,37 @@ export function CustomerKioskView({
     }
   };
 
-  // Demo file helper
-  const loadDemoFile = () => {
-    const demo = {
-      fileUrl: '/uploads/sample-assignment.pdf',
-      fileName: 'Assignment_Final.pdf',
-      fileSize: 2450000,
-      pageCount: 12,
-    };
-    setFileInfo(demo);
-    setCurrentPreviewPage(1);
-    setStep(2);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+  // Shared helper to create or reuse an un-paid job for the current uploaded file
+  const createOrReusePendingJob = async () => {
+    if (!fileInfo || !shop) return null;
+    const jobRes = await fetch('/api/jobs', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-qr-token': qrToken,
+      },
+      body: JSON.stringify({
+        shopSlug,
+        fileName: fileInfo.fileName,
+        fileUrl: fileInfo.fileUrl,
+        fileSize: fileInfo.fileSize,
+        pageCount: fileInfo.pageCount,
+        copies,
+        colorMode,
+        sides,
+        pageRange: pageRange === 'custom' && customRange.trim() ? customRange.trim() : 'all',
+        paperSize,
+      }),
+    });
+
+    const jobData = await jobRes.json();
+    if (!jobData.success) {
+      throw new Error(jobData.error || 'Failed to create job');
+    }
+
+    const createdJob = jobData.job;
+    setActiveJob(createdJob);
+    return createdJob;
   };
 
   // Create Job & Trigger Real UPI Intent / Dynamic QR
@@ -520,34 +541,8 @@ export function CustomerKioskView({
     setIsProcessingPayment(true);
 
     try {
-      // 1. Create print job
-      const jobRes = await fetch('/api/jobs', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-qr-token': qrToken,
-        },
-        body: JSON.stringify({
-          shopSlug,
-          fileName: fileInfo.fileName,
-          fileUrl: fileInfo.fileUrl,
-          fileSize: fileInfo.fileSize,
-          pageCount: fileInfo.pageCount,
-          copies,
-          colorMode,
-          sides,
-          pageRange: pageRange === 'custom' && customRange.trim() ? customRange.trim() : 'all',
-          paperSize,
-        }),
-      });
-
-      const jobData = await jobRes.json();
-      if (!jobData.success) {
-        throw new Error(jobData.error || 'Failed to create job');
-      }
-
-      const createdJob = jobData.job;
-      setActiveJob(createdJob);
+      const createdJob = await createOrReusePendingJob();
+      if (!createdJob) return;
 
       // 2. Generate Real Order & Dynamic UPI DeepLink
       const orderRes = await fetch('/api/payments/create-order', {
@@ -588,6 +583,37 @@ export function CustomerKioskView({
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Unknown error';
       alert('Payment initialization failed: ' + message);
+    } finally {
+      setIsProcessingPayment(false);
+    }
+  };
+
+  // Submit Cash-at-Counter Request (Always requires explicit counter operator approval)
+  const handlePayCash = async () => {
+    if (!fileInfo || !shop) return;
+    setIsProcessingPayment(true);
+
+    try {
+      const createdJob = await createOrReusePendingJob();
+      if (!createdJob) return;
+
+      const res = await fetch('/api/payments/cash-request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jobId: createdJob.id }),
+      });
+      const data = await res.json();
+      if (!data.success || !data.job) {
+        throw new Error(data.error || 'Could not create cash print request.');
+      }
+
+      setUpiModal(null);
+      setActiveJob(data.job);
+      setStep(3);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Unknown error';
+      alert('Cash order failed: ' + message);
     } finally {
       setIsProcessingPayment(false);
     }
@@ -993,25 +1019,9 @@ export function CustomerKioskView({
               </div>
               )}
 
-              {/* Responsive 3-Card Assurance Row (Phone: Stacked, Tablet/Laptop: 3 Columns) */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {/* Card 1: Sample file helper */}
-                <div className="bg-white border border-stone-200 rounded-xl p-3.5 text-xs text-stone-600 shadow-xs flex flex-col justify-between">
-                  <div>
-                    <span className="font-bold text-stone-800 block text-xs">Testing right now?</span>
-                    <p className="text-[11px] text-stone-500 mt-0.5">Explore the full workflow without uploading a personal file.</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={loadDemoFile}
-                    className="font-bold text-orange-600 hover:text-orange-700 underline underline-offset-2 flex items-center gap-1 text-xs mt-2"
-                  >
-                    <span>Use Sample 12-page Assignment</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                {/* Card 2: Student Privacy Guarantee */}
+              {/* Responsive 2-Card Assurance Row */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {/* Card 1: Student Privacy Guarantee */}
                 <div className="bg-emerald-50/80 border border-emerald-200/80 rounded-xl p-3.5 flex flex-col justify-between text-xs shadow-xs">
                   <div>
                     <div className="flex items-center gap-1.5 font-bold text-emerald-950">
@@ -1025,8 +1035,8 @@ export function CustomerKioskView({
                   <span className="text-[10px] text-emerald-700 font-semibold mt-2">Zero Data Retention</span>
                 </div>
 
-                {/* Card 3: Direct Hardware Spooling */}
-                <div className="bg-white border border-stone-200 rounded-xl p-3.5 flex flex-col justify-between text-xs shadow-xs sm:col-span-2 lg:col-span-1">
+                {/* Card 2: Direct Hardware Spooling */}
+                <div className="bg-white border border-stone-200 rounded-xl p-3.5 flex flex-col justify-between text-xs shadow-xs">
                   <div>
                     <div className="flex items-center gap-1.5 font-bold text-stone-900">
                       <Zap className="w-4 h-4 text-orange-600 flex-shrink-0" />
@@ -1661,6 +1671,30 @@ export function CustomerKioskView({
                   <QrCode className="w-4 h-4 text-orange-600" />
                   <span>Show Dynamic UPI QR Code (Scan with phone)</span>
                 </button>
+
+                <div className="flex items-center gap-2 my-1">
+                  <div className="flex-1 h-px bg-stone-200" />
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400">Or Pay Cash</span>
+                  <div className="flex-1 h-px bg-stone-200" />
+                </div>
+
+                <button
+                  type="button"
+                  disabled={isProcessingPayment || consumablesStatus?.isPausedForRefill}
+                  onClick={handlePayCash}
+                  className="w-full bg-stone-900 hover:bg-stone-800 text-white font-bold py-3 px-4 rounded-xl flex items-center justify-between gap-2 active:scale-[0.98] transition text-xs sm:text-sm disabled:opacity-50 shadow-sm"
+                >
+                  <span className="flex items-center gap-2">
+                    <Banknote className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+                    <span>Pay ₹{estimatedPrice}.00 Cash at Counter</span>
+                  </span>
+                  <span className="text-[10px] font-semibold bg-amber-500/20 text-amber-200 border border-amber-400/30 px-2 py-0.5 rounded-md">
+                    Requires Approval
+                  </span>
+                </button>
+                <p className="text-[10px] text-stone-500 text-center leading-tight">
+                  Cash orders hold safely and print only after counter operator approval.
+                </p>
               </div>
             </div>
           </div>
@@ -1669,7 +1703,17 @@ export function CustomerKioskView({
           {/* ======================================================== */}
           {/* STEP 3: LIVE PRINT STATUS & TICKET (Off-White Minimal)   */}
           {/* ======================================================== */}
-          {step === 3 && activeJob && (
+          {step === 3 && activeJob && (() => {
+            const isCashOrder =
+              activeJob.gatewayProvider === 'cash' ||
+              (activeJob.paymentMethod || '').toLowerCase().includes('cash');
+            const isRejectedToUploaded =
+              activeJob.status === 'uploaded' && Boolean(activeJob.errorMessage);
+            const isAwaitingApproval =
+              activeJob.status === 'under_review' ||
+              (activeJob.status === 'uploaded' && !isRejectedToUploaded);
+
+            return (
             <div className="bg-white border border-stone-200 rounded-2xl p-5 sm:p-7 shadow-sm relative overflow-hidden flex flex-col gap-5">
               {/* Top Ticket Header */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-stone-100">
@@ -1688,10 +1732,24 @@ export function CustomerKioskView({
                       <AlertTriangle className="w-3.5 h-3.5 text-red-600" />
                       Printer Issue — Ask Counter
                     </span>
+                  ) : isRejectedToUploaded ? (
+                    <span className="text-xs font-semibold text-red-700 bg-red-50 px-2.5 py-1 rounded-md border border-red-200 flex items-center gap-1">
+                      <AlertTriangle className="w-3.5 h-3.5 text-red-600" />
+                      Counter Approval Declined
+                    </span>
+                  ) : isAwaitingApproval ? (
+                    <span className="text-xs font-semibold text-amber-800 bg-amber-50 px-2.5 py-1 rounded-md border border-amber-300 flex items-center gap-1">
+                      <Clock className="w-3.5 h-3.5 text-amber-600" />
+                      {isCashOrder
+                        ? `Cash: Awaiting Counter Approval (₹${activeJob.totalPrice})`
+                        : `Awaiting Counter Approval (₹${activeJob.totalPrice})`}
+                    </span>
                   ) : (
                     <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200 flex items-center gap-1">
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                      Paid via UPI (₹{activeJob.totalPrice})
+                      {isCashOrder
+                        ? `Cash Approved (₹${activeJob.totalPrice})`
+                        : `Paid via UPI (₹${activeJob.totalPrice})`}
                     </span>
                   )}
                 </div>
@@ -1699,6 +1757,10 @@ export function CustomerKioskView({
                 <div className="text-xs text-stone-500 font-mono">
                   {activeJob.status === 'refunded'
                     ? 'Order closed by counter operator'
+                    : isRejectedToUploaded
+                    ? 'Ask counter staff or switch payment method'
+                    : isAwaitingApproval
+                    ? 'Held safely until counter operator approves'
                     : `Transmitting payload to ${shop?.printerName || 'Counter Printer'}`}
                 </div>
               </div>
@@ -1714,6 +1776,12 @@ export function CustomerKioskView({
                         ? 'Order Cancelled & Refund Issued'
                         : activeJob.status === 'failed'
                         ? 'Printer Needs Counter Attention'
+                        : isRejectedToUploaded
+                        ? 'Counter Approval Required'
+                        : isAwaitingApproval
+                        ? isCashOrder
+                          ? 'Pay Cash at Counter to Start Print'
+                          : 'Awaiting Counter Payment Approval'
                         : activeJob.status === 'completed'
                         ? 'Print Complete — Ready for Pickup'
                         : 'Print Job Queued and Spooling'}
@@ -1723,9 +1791,29 @@ export function CustomerKioskView({
                         ? activeJob.refundReason || 'Order cancelled by shop operator. Collect your refund at the counter.'
                         : activeJob.status === 'failed'
                         ? activeJob.errorMessage || 'Counter printer could not spool automatically. Show your ticket to the operator.'
+                        : isRejectedToUploaded
+                        ? activeJob.errorMessage
+                        : isAwaitingApproval
+                        ? isCashOrder
+                          ? `Please pay ₹${activeJob.totalPrice}.00 cash at the counter and tell the operator Ticket ${activeJob.ticketNumber}. Printing will start only after counter approval.`
+                          : 'Waiting for shopkeeper approval before sending your document to the printer.'
                         : 'Direct laser spool dispatched to counter hardware.'}
                     </p>
                   </div>
+
+                  {isRejectedToUploaded && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStep(2);
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="self-start inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs shadow-xs transition"
+                    >
+                      <ArrowRight className="w-3.5 h-3.5 rotate-180" />
+                      <span>Choose Cash / UPI Again</span>
+                    </button>
+                  )}
 
                   {/* Job Specs */}
                   <div className="bg-[#FAF8F5] rounded-xl p-3.5 border border-stone-200 flex flex-col gap-1 text-xs">
@@ -1757,12 +1845,44 @@ export function CustomerKioskView({
 
                   {/* Item 2 */}
                   <div className="flex items-start gap-3">
-                    <div className="w-5 h-5 rounded-md bg-emerald-600 text-white flex items-center justify-center flex-shrink-0 mt-0.5 shadow-2xs">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
+                    <div
+                      className={`w-5 h-5 rounded-md flex items-center justify-center flex-shrink-0 mt-0.5 shadow-2xs ${
+                        isRejectedToUploaded
+                          ? 'bg-red-600 text-white'
+                          : isAwaitingApproval
+                          ? 'bg-amber-500 text-white animate-pulse'
+                          : 'bg-emerald-600 text-white'
+                      }`}
+                    >
+                      {isRejectedToUploaded ? (
+                        <AlertTriangle className="w-3 h-3" />
+                      ) : isAwaitingApproval ? (
+                        <Clock className="w-3 h-3" />
+                      ) : (
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                      )}
                     </div>
                     <div className="text-xs">
-                      <p className="font-bold text-stone-900">UPI Payment Received (₹{activeJob.totalPrice})</p>
-                      <p className="text-[10px] text-stone-500">Auto-routed to merchant account</p>
+                      <p className="font-bold text-stone-900">
+                        {isRejectedToUploaded
+                          ? 'Payment Approval Declined'
+                          : isAwaitingApproval
+                          ? isCashOrder
+                            ? `Cash Payment Pending Approval (₹${activeJob.totalPrice})`
+                            : `UPI Review Pending Approval (₹${activeJob.totalPrice})`
+                          : isCashOrder
+                          ? `Cash Approved at Counter (₹${activeJob.totalPrice})`
+                          : `UPI Payment Received (₹${activeJob.totalPrice})`}
+                      </p>
+                      <p className="text-[10px] text-stone-500">
+                        {isRejectedToUploaded
+                          ? 'Re-submit or pay via UPI from previous step'
+                          : isAwaitingApproval
+                          ? 'Counter operator must click Approve & Print'
+                          : isCashOrder
+                          ? 'Confirmed by counter operator'
+                          : 'Auto-routed to merchant account'}
+                      </p>
                     </div>
                   </div>
 
@@ -1772,6 +1892,8 @@ export function CustomerKioskView({
                       className={`w-5 h-5 rounded-md flex items-center justify-center flex-shrink-0 mt-0.5 shadow-2xs ${
                         activeJob.status === 'refunded' || activeJob.status === 'failed'
                           ? 'bg-red-600 text-white'
+                          : isAwaitingApproval || isRejectedToUploaded
+                          ? 'bg-stone-200 text-stone-500'
                           : activeJob.status === 'completed'
                           ? 'bg-emerald-600 text-white'
                           : 'bg-orange-600 text-white animate-pulse'
@@ -1792,15 +1914,19 @@ export function CustomerKioskView({
                             ? 'Print Job Cancelled & Refunded'
                             : activeJob.status === 'failed'
                             ? 'Spooling Failed at Counter Printer'
+                            : isAwaitingApproval || isRejectedToUploaded
+                            ? 'Print On Hold — Waiting for Approval'
                             : activeJob.status === 'completed'
                             ? 'Printed Successfully!'
-                            : `Printing on ${shop?.printerName || 'Canon iR 2525'}`}
+                            : `Printing on ${shop?.printerName || 'Counter Printer'}`}
                         </p>
-                        <span className={`text-[10px] font-bold ${activeJob.status === 'refunded' || activeJob.status === 'failed' ? 'text-red-600' : 'text-orange-600'}`}>
+                        <span className={`text-[10px] font-bold ${activeJob.status === 'refunded' || activeJob.status === 'failed' ? 'text-red-600' : isAwaitingApproval || isRejectedToUploaded ? 'text-amber-700' : 'text-orange-600'}`}>
                           {activeJob.status === 'refunded'
                             ? 'REFUNDED'
                             : activeJob.status === 'failed'
                             ? 'PAUSED'
+                            : isAwaitingApproval || isRejectedToUploaded
+                            ? 'LOCKED'
                             : activeJob.status === 'completed'
                             ? '100%'
                             : `${activeJob.progressPercent || 35}%`}
@@ -1813,21 +1939,25 @@ export function CustomerKioskView({
                           className={`h-1.5 rounded transition-all duration-500 ${
                             activeJob.status === 'refunded' || activeJob.status === 'failed'
                               ? 'bg-red-500'
+                              : isAwaitingApproval || isRejectedToUploaded
+                              ? 'bg-amber-400'
                               : activeJob.status === 'completed'
                               ? 'bg-emerald-600'
                               : 'bg-orange-600'
                           }`}
                           style={{
-                            width: `${activeJob.status === 'refunded' || activeJob.status === 'completed' ? 100 : activeJob.progressPercent || 35}%`,
+                            width: `${activeJob.status === 'refunded' || activeJob.status === 'completed' ? 100 : isAwaitingApproval || isRejectedToUploaded ? 0 : activeJob.progressPercent || 35}%`,
                           }}
                         ></div>
                       </div>
 
-                      <p className={`text-[10px] font-semibold mt-1 ${activeJob.status === 'refunded' || activeJob.status === 'failed' ? 'text-red-600' : 'text-emerald-700'}`}>
+                      <p className={`text-[10px] font-semibold mt-1 ${activeJob.status === 'refunded' || activeJob.status === 'failed' ? 'text-red-600' : isAwaitingApproval || isRejectedToUploaded ? 'text-amber-700' : 'text-emerald-700'}`}>
                         {activeJob.status === 'refunded'
                           ? `Reason: ${activeJob.refundReason || 'Cancelled at counter'}`
                           : activeJob.status === 'failed'
                           ? activeJob.errorMessage || 'Counter operator can retry or refund from the desk.'
+                          : isAwaitingApproval || isRejectedToUploaded
+                          ? 'Will begin automatically only after counter operator approves'
                           : 'Direct spool transmission to local driver'}
                       </p>
                     </div>
@@ -1935,7 +2065,8 @@ export function CustomerKioskView({
                 </div>
               </div>
             </div>
-          )}
+            );
+          })()}
 
         </main>
 
@@ -1958,25 +2089,37 @@ export function CustomerKioskView({
                 <span>Refill in Progress</span>
               </div>
             ) : (
-              <button
-                type="button"
-                disabled={isProcessingPayment}
-                onClick={() => handlePayUPI('UPI Direct')}
-                className="bg-orange-600 hover:bg-orange-700 text-white font-bold py-2.5 px-4 rounded-xl shadow-md shadow-orange-600/20 flex items-center justify-center gap-1.5 text-xs sm:text-sm active:scale-95 transition disabled:opacity-50"
-              >
-                {isProcessingPayment ? (
-                  <>
-                    <RefreshCw className="w-4 h-4 animate-spin" />
-                    <span>Processing...</span>
-                  </>
-                ) : (
-                  <>
-                    <Zap className="w-4 h-4 fill-current" />
-                    <span>Pay ₹{estimatedPrice}.00 & Print</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </>
-                )}
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isProcessingPayment}
+                  onClick={handlePayCash}
+                  title="Pay Cash at Counter (Requires Operator Approval)"
+                  className="bg-stone-900 hover:bg-stone-800 text-white font-bold py-2.5 px-3 rounded-xl shadow-xs flex items-center justify-center gap-1 text-xs active:scale-95 transition disabled:opacity-50"
+                >
+                  <Banknote className="w-4 h-4 text-emerald-400" />
+                  <span>Cash</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isProcessingPayment}
+                  onClick={() => handlePayUPI('UPI Direct')}
+                  className="bg-orange-600 hover:bg-orange-700 text-white font-bold py-2.5 px-3.5 rounded-xl shadow-md shadow-orange-600/20 flex items-center justify-center gap-1.5 text-xs sm:text-sm active:scale-95 transition disabled:opacity-50"
+                >
+                  {isProcessingPayment ? (
+                    <>
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                      <span>Wait...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Zap className="w-4 h-4 fill-current" />
+                      <span>Pay ₹{estimatedPrice}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
+                </button>
+              </div>
             )}
           </div>
         )}

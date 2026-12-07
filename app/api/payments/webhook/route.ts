@@ -53,8 +53,12 @@ export async function POST(req: NextRequest) {
       await db.recordWebhookEvent(eventId);
     }
 
+    if (job.gatewayProvider === 'cash' || (job.paymentMethod || '').toLowerCase().includes('cash')) {
+      return NextResponse.json({ status: 'ignored', reason: 'Cash jobs require explicit counter operator approval' });
+    }
+
     if (eventType === 'order.paid') {
-      if (job.status !== 'completed' && job.status !== 'printing') {
+      if (job.status !== 'completed' && job.status !== 'printing' && job.status !== 'refunded') {
         const utr = String(dataObj.utr || payload.utr || '');
         const txnId = String(dataObj.txn_id || orderNo || `pay_${Date.now()}`);
         await db.updateJob(job.id, {

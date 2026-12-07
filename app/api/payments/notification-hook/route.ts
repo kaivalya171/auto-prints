@@ -55,6 +55,7 @@ export async function POST(req: NextRequest) {
     );
 
     const matchedJob = shopJobs.find((j) => {
+      if (j.gatewayProvider === 'cash' || (j.paymentMethod || '').toLowerCase().includes('cash')) return false;
       if (j.status !== 'uploaded' && j.status !== 'under_review') return false;
       if (j.paymentExpiresAt && new Date(j.paymentExpiresAt).getTime() <= now) return false;
       return Math.round(Number(j.totalPrice) * 100) === parsed.amountPaise;

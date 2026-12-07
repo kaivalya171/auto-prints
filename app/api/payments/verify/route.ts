@@ -26,14 +26,29 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized counter device' }, { status: 401 });
     }
 
+    const isCashJob =
+      job.gatewayProvider === 'cash' || (job.paymentMethod || '').toLowerCase().includes('cash');
+    const isAutoApproveAttempt = String(paymentMethod || '').toLowerCase().includes('auto-approve');
+
+    if (action === 'approve' && isCashJob && isAutoApproveAttempt) {
+      return NextResponse.json(
+        { error: 'Cash orders require manual counter operator approval even when Auto-Approve is enabled.' },
+        { status: 403 }
+      );
+    }
+
     if (action === 'reject') {
       const rejected = await db.updateJob(jobId, {
         status: 'uploaded',
-        errorMessage: 'UTR payment could not be confirmed at counter. Please verify and submit again.',
+        errorMessage: isCashJob
+          ? 'Cash payment could not be confirmed at counter. Please pay at counter and request approval again.'
+          : 'UTR payment could not be confirmed at counter. Please verify and submit again.',
       });
       return NextResponse.json({
         success: true,
-        message: 'UTR submission rejected and returned to customer for re-entry',
+        message: isCashJob
+          ? 'Cash request declined and returned to customer'
+          : 'UTR submission rejected and returned to customer for re-entry',
         job: rejected,
       });
     }
@@ -41,8 +56,12 @@ export async function POST(req: NextRequest) {
     const updated = await db.updateJob(jobId, {
       status: 'paid',
       utr: utr || job.utr,
-      paymentId,
-      paymentMethod: job.utr ? `UPI Verified (UTR: ${job.utr})` : paymentMethod,
+      paymentId: isCashJob ? `cash_${Date.now()}` : paymentId,
+      paymentMethod: job.utr
+        ? `UPI Verified (UTR: ${job.utr})`
+        : isCashJob
+        ? 'Cash Paid (Counter Approved)'
+        : paymentMethod,
       errorMessage: undefined,
     });
 

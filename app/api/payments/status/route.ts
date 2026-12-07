@@ -32,6 +32,16 @@ export async function GET(req: NextRequest) {
       });
     }
 
+    if (job.gatewayProvider === 'cash' || (job.paymentMethod || '').toLowerCase().includes('cash')) {
+      return NextResponse.json({
+        success: true,
+        jobStatus: job.status,
+        gatewayStatus: job.status === 'paid' || job.status === 'printing' || job.status === 'completed' ? 'paid' : 'pending',
+        utr: job.utr,
+        job,
+      });
+    }
+
     const checkResult = await verifyGatewayOrderStatus(job, shop, force);
 
     let currentJob = job;
